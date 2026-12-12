@@ -129,7 +129,7 @@ export default function Navbar({
             className="btn-emergency"
             data-tour="emergency-btn"
             onClick={onOpenEmergency}
-            title="Emergency quick phrases"
+            title="Emergency quick phrases & QR card"
           >
             <ShieldAlert size={16} />
             Emergency

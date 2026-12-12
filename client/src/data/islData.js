@@ -1,5 +1,31 @@
-// Phrase groups (with Odia), emergency phrases and demo test signs, from the Yash branch.
-// Sign words use the avatar's spelling (THANK_YOU, not THANK YOU) so the avatar can sign them.
+// Vocabulary & offline phrase datasets aligned with plan.md & check.md (Appendix 1)
+
+export const SHARED_VOCABULARY = [
+  // Greetings and social
+  'HELLO', 'HOW ARE YOU', 'THANK YOU', 'GOOD', 'NICE', 'MORNING', 'AFTERNOON', 'EVENING', 'NIGHT',
+  // People
+  'I', 'YOU', 'WE', 'HE', 'THEY', 'MAN', 'WOMAN', 'BOY', 'GIRL', 'CHILD', 'MOTHER', 'FATHER',
+  'DOCTOR', 'TEACHER', 'ACTOR', 'DEAF',
+  // Time
+  'TIME', 'TODAY', 'TOMORROW', 'YESTERDAY', 'MONDAY', 'TUESDAY', 'THURSDAY', 'FRIDAY', 'SUNDAY',
+  // Places
+  'OFFICE', 'LIBRARY', 'TEMPLE', 'UNIVERSITY',
+  // Things
+  'MONEY', 'KEY', 'LOCK', 'BAG', 'BOOK', 'PEN', 'LETTER', 'CHAIR', 'COMPUTER', 'SCREEN',
+  'CAR', 'TRUCK', 'TRAIN', 'BOAT', 'BALL', 'SIGN',
+  // Descriptions
+  'BAD', 'BEAUTIFUL', 'EXPENSIVE', 'NEW', 'OLD', 'LONG', 'SHORT', 'TALL', 'WIDE', 'TIGHT',
+  'SLOW', 'SOFT', 'LOUD', 'QUIET', 'SAD', 'UGLY', 'ALIVE', 'DREAM', 'FALL',
+  // Colours
+  'BLACK', 'BLUE', 'BROWN', 'GREEN', 'GREY', 'ORANGE', 'PINK', 'RED', 'WHITE', 'YELLOW', 'COLOUR',
+  // Other
+  'SCIENCE', 'BIRD',
+  // Demo / Regional / Receptionist extras
+  'NAMASKAR', 'KEMITI', 'ACHHANTI', 'WELL', 'SICK', 'MEDICINE', 'PATIENT', 'HOSPITAL',
+  'POLICE', 'BANK', 'BILL', 'PRICE', 'BATHROOM', 'TRAIN STATION', 'TRAIN TICKET',
+  'WHEN', 'WHAT', 'WHERE', 'PLEASE', 'WAIT', 'COME', 'NAME', 'TWO', 'TEN', 'HERE', 'MINUTE', 'HELP',
+  'YES', 'NO', 'PAIN', 'FEVER', 'WATER',
+];
 
 export const DEMO_TEST_SIGNS = [
   {
@@ -8,14 +34,14 @@ export const DEMO_TEST_SIGNS = [
     top3: [
       { word: 'NAMASKAR', confidence: 0.94 },
       { word: 'HELLO', confidence: 0.04 },
-      { word: 'THANK_YOU', confidence: 0.02 },
+      { word: 'THANK YOU', confidence: 0.02 },
     ],
   },
   {
-    word: 'ME',
+    word: 'I',
     confidence: 0.91,
     top3: [
-      { word: 'ME', confidence: 0.91 },
+      { word: 'I', confidence: 0.91 },
       { word: 'YOU', confidence: 0.06 },
       { word: 'WE', confidence: 0.03 },
     ],
@@ -87,7 +113,7 @@ export const PHRASE_GROUPS = [
     label: 'Railway Station',
     accent: 'ochre',
     phrases: [
-      { text: 'Where is the train ticket counter?', glosses: ['TRAIN', 'TICKET', 'WHERE'], odia: 'ଟ୍ରେନ୍ ଟିକେଟ୍ କାଉଣ୍ଟର କେଉଁଠି?' },
+      { text: 'Where is the train ticket counter?', glosses: ['TRAIN TICKET', 'WHERE'], odia: 'ଟ୍ରେନ୍ ଟିକେଟ୍ କାଉଣ୍ଟର କେଉଁଠି?' },
       { text: 'When does the train arrive?', glosses: ['TRAIN', 'TIME', 'WHEN'], odia: 'ଟ୍ରେନ୍ କେତେବେଳେ ଆସିବ?' },
       { text: 'Where is the bathroom?', glosses: ['BATHROOM', 'WHERE'], odia: 'ଶୌଚାଳୟ କେଉଁଠି ଅଛି?' },
       { text: 'Please wait two minutes.', glosses: ['PLEASE', 'WAIT', 'TWO', 'MINUTE'], odia: 'ଦୟାକରି ଦୁଇ ମିନିଟ୍ ଅପେକ୍ଷା କରନ୍ତୁ।' },
@@ -115,7 +141,7 @@ export const PHRASE_GROUPS = [
       { text: 'Pain', glosses: ['PAIN'], odia: 'ଦରଜ' },
       { text: 'Fever', glosses: ['FEVER'], odia: 'ଜ୍ୱର' },
       { text: 'Water', glosses: ['WATER'], odia: 'ପାଣି' },
-      { text: 'Thank you', glosses: ['THANK_YOU'], odia: 'ଧନ୍ୟବାଦ' },
+      { text: 'Thank you', glosses: ['THANK YOU'], odia: 'ଧନ୍ୟବାଦ' },
       { text: 'Two', glosses: ['TWO'], odia: 'ଦୁଇ' },
       { text: 'Ten', glosses: ['TEN'], odia: 'ଦଶ' },
     ],
@@ -128,3 +154,89 @@ export const EMERGENCY_PHRASES = [
   { text: 'I am deaf. Please read my screen.', glosses: ['I', 'DEAF', 'SCREEN'], label: 'I Am Deaf' },
   { text: 'Please call my emergency contact.', glosses: ['PLEASE', 'HELP', 'MOTHER'], label: 'Call Family' },
 ];
+
+const STOP_WORDS = new Set([
+  'is', 'am', 'are', 'was', 'were', 'be', 'been', 'the', 'a', 'an', 'to', 'for',
+  'of', 'in', 'on', 'at', 'by', 'and', 'or', 'that', 'this', 'with', 'do', 'does', 'did',
+  'have', 'has', 'had', 'will', 'would', 'can', 'could', 'please',
+]);
+
+/** Local deterministic fallback for English -> ISL gloss order when backend LLM is offline */
+export function localTextToGloss(text) {
+  const cleaned = text
+    .toUpperCase()
+    .replace(/[^\w\s]/g, ' ')
+    .trim();
+  if (!cleaned) return [];
+
+  // Handle common multi-word phrases first
+  const phraseMap = [
+    ['HOW ARE YOU', 'HOW ARE YOU'],
+    ['THANK YOU', 'THANK YOU'],
+    ['TRAIN STATION', 'TRAIN STATION'],
+    ['TRAIN TICKET', 'TRAIN TICKET'],
+    ['DOING WELL', 'WELL'],
+    ['AM WELL', 'WELL'],
+    ['FEELING WELL', 'WELL'],
+    ['TEN MINUTES', 'TEN MINUTE'],
+    ['TWO MINUTES', 'TWO MINUTE'],
+  ];
+
+  let working = cleaned;
+  for (const [src, dst] of phraseMap) {
+    working = working.replace(new RegExp(`\\b${src}\\b`, 'g'), dst);
+  }
+
+  const tokens = working.split(/\s+/).filter(Boolean);
+  const glosses = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === 'THANK' && tokens[i + 1] === 'YOU') {
+      glosses.push('THANK YOU');
+      i++;
+      continue;
+    }
+    if (t === 'HOW' && tokens[i + 1] === 'ARE' && tokens[i + 2] === 'YOU') {
+      glosses.push('HOW ARE YOU');
+      i += 2;
+      continue;
+    }
+    if (t === 'MINUTES') {
+      glosses.push('MINUTE');
+      continue;
+    }
+    if (t === 'MY') {
+      glosses.push('I');
+      continue;
+    }
+    if (!STOP_WORDS.has(t.toLowerCase())) {
+      glosses.push(t);
+    }
+  }
+  return glosses.length > 0 ? glosses : tokens;
+}
+
+/** Local deterministic fallback for ISL glosses -> natural English sentence */
+export function localGlossToText(glosses) {
+  if (!glosses || glosses.length === 0) return '';
+  const joined = glosses.map((g) => g.toUpperCase()).join(' ');
+
+  if (joined === 'NAMASKAR KEMITI ACHHANTI') {
+    return 'Namaskar! Kemiti achhanti? (Hello! How are you?)';
+  }
+  if (joined === 'HELLO I SICK' || joined === 'HELLO I SICK YESTERDAY') {
+    return joined.includes('YESTERDAY')
+      ? 'Hello, I have been sick since yesterday.'
+      : 'Hello, I am sick.';
+  }
+  if (joined === 'I SICK YESTERDAY') {
+    return 'I have been sick since yesterday.';
+  }
+  if (joined === 'YESTERDAY') {
+    return 'Since yesterday.';
+  }
+
+  const words = glosses.map((g) => g.toLowerCase());
+  const sentence = words.join(' ');
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1) + '.';
+}

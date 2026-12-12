@@ -2,18 +2,17 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Volume2, WifiOff } from 'lucide-react';
 import { PHRASE_GROUPS } from '../data/islData.js';
-import { speak } from '../lib/speech.js';
+import { speakText } from '../services/api.js';
 
-// Quick phrases (Yash branch): tap to speak aloud and add it to the conversation; the avatar signs it there.
 export default function PhrasesView({ onSendToConversation }) {
   const [selectedGroup, setSelectedGroup] = useState('hospital');
   const [lastSpoken, setLastSpoken] = useState('');
 
   const activeGroup = PHRASE_GROUPS.find((g) => g.id === selectedGroup) || PHRASE_GROUPS[0];
 
-  function handlePhraseClick(phrase) {
+  async function handlePhraseClick(phrase) {
     setLastSpoken(phrase.text);
-    speak(phrase.text);
+    await speakText(phrase.text, 'en');
     if (onSendToConversation) {
       onSendToConversation({
         sender: 'deaf',
@@ -37,10 +36,10 @@ export default function PhrasesView({ onSendToConversation }) {
       >
         <div>
           <h2 className="panel-title" style={{ marginBottom: 3 }}>
-            Quick Phrases
+            Offline Quick Phrases
           </h2>
           <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            One-tap phrases grouped by place. Tap a card to speak it aloud and add it to the conversation.
+            One-tap reliable phrases grouped by place. Tap any card to speak aloud immediately.
           </p>
         </div>
 
@@ -58,7 +57,7 @@ export default function PhrasesView({ onSendToConversation }) {
           }}
         >
           <WifiOff size={13} />
-          Works offline
+          Works 100% offline
         </span>
       </div>
 

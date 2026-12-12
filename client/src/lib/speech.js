@@ -124,11 +124,9 @@ export const canListen = Boolean(Recognition) || canRecord;
 export function listen(opts) {
   let stopped = false;
   let stop = null;
-  // Gnani handles English and Hindi; other languages (e.g. Odia, or-IN) use the browser.
-  const gnaniLang = !opts.lang || ['auto', 'en-IN', 'hi-IN'].includes(opts.lang);
   gnaniReady().then((ok) => {
     if (stopped) return opts.onEnd?.();
-    if (ok && canRecord && gnaniLang) stop = gnaniListen(opts);
+    if (ok && canRecord) stop = gnaniListen(opts);
     else stop = browserListen(opts);
   });
   return () => {

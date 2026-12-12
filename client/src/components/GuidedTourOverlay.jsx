@@ -8,49 +8,49 @@ const TOUR_STEPS = [
     tab: 'talk',
     title: 'Welcome to Sanket (ସଂକେତ)',
     description:
-      'Sanket is a two-way Live ISL ↔ Speech Translator built for HackOdisha 6.0 so a Deaf person and a hearing person can talk on one screen in real time.',
+      'Sanket is a two-way Live ISL ↔ Speech Translator built for HackOdisha 2026 so a Deaf person and a hearing person can talk on one screen in real time.',
   },
   {
     selector: '[data-tour="deaf-camera"]',
     tab: 'talk',
     title: 'Deaf User: Live Sign Tracking',
     description:
-      'Toggle the camera: MediaPipe tracks both hands and the body in the browser, finds where each sign starts and ends, and the AI recognises the word. Use "Add test sign" to demo without a camera.',
+      'Toggle the camera for @mediapipe/tasks-vision 27-point hand tracking and motion segmentation, or use "Add test sign" below to demo without a camera.',
   },
   {
     selector: '[data-tour="deaf-confirm"]',
     tab: 'talk',
     title: 'Recognized Words & Confirm & Speak',
     description:
-      'Recognized ISL words become a natural sentence here. Edit it or type your own, then tap "Confirm & Speak" (or switch on auto-speak).',
+      'Recognized ISL glosses form an editable sentence here. Nothing is spoken aloud until you review it and tap "Confirm & Speak".',
   },
   {
     selector: '[data-tour="hearing-avatar"]',
     tab: 'talk',
     title: 'Hearing User: Speech → 3D Sign Avatar',
     description:
-      'Type or speak in English, Hindi, or Odia. Sanket converts it to ISL word order and the 3D avatar signs it, highlighting each word (unknown words are fingerspelled).',
+      'Type or speak in English, Hindi, or Odia. Sanket converts it to ISL word order and animates the Three.js 3D avatar (with letter-by-letter fingerspelling fallback).',
   },
   {
     selector: '[data-tour="text-to-sign"]',
     tab: 'sign',
     title: 'Text to Sign Studio',
     description:
-      'Translate any sentence or announcement into ISL and watch the 3D avatar sign it, with 0.5x playback, Replay, Speak aloud and AI-designed signs for new words.',
+      'Translate any sentence or announcement into ISL glosses and watch the 3D avatar sign it with 0.5x slower playback and Replay controls.',
   },
   {
     selector: '[data-tour="phrases-grid"]',
     tab: 'phrases',
-    title: 'Quick Phrases',
+    title: '100% Offline Quick Phrases',
     description:
-      'One-tap phrases grouped by Hospital, Bank, Railway Station and Police Station, with Odia translations. Tap to speak aloud and send it to the conversation.',
+      'One-tap reliable phrases grouped by Hospital, Bank, Railway Station, and Police Station—with Odia translations and instant speech even without internet.',
   },
   {
     selector: '[data-tour="emergency-btn"]',
     tab: 'talk',
-    title: 'Emergency',
+    title: 'Emergency & QR Communication Card',
     description:
-      'Always one tap away: urgent messages spoken aloud immediately.',
+      'Trigger instant emergency speech alerts or generate a QR Communication Card. Your emergency contact number is off by default for privacy.',
   },
 ];
 

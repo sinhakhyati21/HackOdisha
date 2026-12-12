@@ -1,16 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookmarkCheck, Gauge, Keyboard, MessageSquare, Mic, MicOff, RotateCcw, Save, Trash2, Volume2 } from 'lucide-react';
-import { api } from '../api.js';
-import { listen, canListen, speak, languageOf } from '../lib/speech.js';
-import { WORDS } from '../avatar/signs.js';
-import '../avatar/moreSigns.js'; // adds its words to WORDS
-import { signUnits } from '../avatar/SignPlayer.js';
-import Avatar from './Avatar.jsx';
-
-// Hearing user: speech / text → 3D sign avatar. Layout from the Yash branch; the avatar is the
-// Sign-Kit ybot (components/Avatar.jsx), voice goes through lib/speech.js (Gnani or the browser).
-const LANGS = { en: 'en-IN', hi: 'hi-IN', or: 'or-IN' };
+import {
+  BookmarkCheck,
+  Gauge,
+  Keyboard,
+  MessageSquare,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Save,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
+import { api, speakText } from '../services/api.js';
+import SignAvatar3D from './SignAvatar3D.jsx';
 
 export default function HearingPanel({
   messages,
@@ -19,31 +22,38 @@ export default function HearingPanel({
   onClearChat,
   savedNotice,
   activeGlosses,
-  activeCaption,
-  replayKey,
-  onSignOnAvatar,
+  onSetActiveGlosses,
 }) {
   const [inputText, setInputText] = useState('');
   const [lang, setLang] = useState('en');
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState('');
   const [speed, setSpeed] = useState(1);
+  const [replayKey, setReplayKey] = useState(0);
   const [activeGlossIndex, setActiveGlossIndex] = useState(-1);
   const [showThread, setShowThread] = useState(false);
-  const stopRef = useRef(null);
 
-  // One chip per sign the avatar actually plays (I → ME, THANK YOU → THANK_YOU).
-  const units = useMemo(() => signUnits(activeGlosses), [activeGlosses]);
-  // Caption: what the avatar is signing (a reply, a replayed message or a quick phrase).
-  const caption = activeCaption || { label: 'Hearing User', text: [...messages].reverse().find((m) => m.sender === 'hearing')?.text };
+  const recognitionRef = useRef(null);
+
+  const latestHearingMsg =
+    [...messages].reverse().find((m) => m.sender === 'hearing')?.text ||
+    'Mu bhala achhi, dhanyabada! (I am doing well, thank you!)';
 
   async function handleSendText(textToSend) {
     const clean = (textToSend ?? inputText).trim();
     if (!clean) return;
     setInputText('');
-    const { glosses } = await api.textToGloss(clean, Object.keys(WORDS));
-    onSignOnAvatar(glosses, { label: 'Hearing User', text: clean });
-    onAddMessage({ sender: 'hearing', label: 'Spoken by Hearing User', text: clean, glosses });
+
+    const { glosses } = await api.textToGloss(clean, lang);
+    onSetActiveGlosses(glosses);
+    setReplayKey((k) => k + 1);
+
+    onAddMessage({
+      sender: 'hearing',
+      label: 'Spoken by Hearing User',
+      text: clean,
+      glosses,
+    });
   }
 
   function handleFormSubmit(e) {
@@ -53,26 +63,62 @@ export default function HearingPanel({
 
   function handleToggleMic() {
     setMicError('');
-    if (listening) return stopRef.current?.();
-    setListening(true);
-    stopRef.current = listen({
-      lang: LANGS[lang],
-      onResult: (t, isFinal) => {
-        if (isFinal) handleSendText(t);
-        else setInputText(t);
-      },
-      onEnd: () => setListening(false),
-      onError: (msg) => {
-        setMicError(msg);
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      typeof window !== 'undefined' &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    if (!SpeechRecognition) {
+      setMicError('Speech recognition is supported in Chrome/Edge. Please type your response.');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRecognition();
+      rec.lang = lang === 'hi' ? 'hi-IN' : lang === 'or' ? 'or-IN' : 'en-IN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => setListening(true);
+      rec.onend = () => setListening(false);
+      rec.onerror = (ev) => {
         setListening(false);
-      },
-    });
+        setMicError(
+          ev.error === 'not-allowed'
+            ? 'Microphone permission denied. Please allow mic access or type below.'
+            : 'Could not capture voice. Try again or type below.'
+        );
+      };
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+        if (transcript.trim()) {
+          handleSendText(transcript.trim());
+        }
+      };
+
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      setListening(false);
+      setMicError('Unable to start microphone.');
+    }
   }
 
   function handleReplayMessage(msg) {
-    const cap = { label: msg.sender === 'hearing' ? 'Hearing User' : msg.label, text: msg.text };
-    if (msg.glosses?.length) onSignOnAvatar(msg.glosses, cap);
-    else api.textToGloss(msg.text, Object.keys(WORDS)).then(({ glosses }) => onSignOnAvatar(glosses, cap));
+    if (msg.glosses && msg.glosses.length > 0) {
+      onSetActiveGlosses(msg.glosses);
+      setReplayKey((k) => k + 1);
+    } else {
+      api.textToGloss(msg.text, lang).then(({ glosses }) => {
+        onSetActiveGlosses(glosses);
+        setReplayKey((k) => k + 1);
+      });
+    }
   }
 
   return (
@@ -92,7 +138,7 @@ export default function HearingPanel({
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => onSignOnAvatar(activeGlosses)}
+            onClick={() => setReplayKey((k) => k + 1)}
             disabled={activeGlosses.length === 0}
             title="Replay current sign sequence"
           >
@@ -107,20 +153,25 @@ export default function HearingPanel({
           <span>Conversation · Live 3D Avatar</span>
           <button
             type="button"
-            className={`btn btn-sm thread-toggle ${showThread ? 'on' : ''}`}
+            className="btn btn-sm"
             onClick={() => setShowThread((v) => !v)}
-            aria-expanded={showThread}
+            style={{
+              background: showThread ? 'var(--teal-soft)' : '#fff',
+              borderColor: showThread ? 'var(--teal)' : 'var(--border)',
+              color: showThread ? 'var(--teal)' : 'var(--text-secondary)',
+            }}
           >
             <MessageSquare size={12} />
             Thread ({messages.length})
           </button>
         </div>
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button type="button" className="btn btn-sm" onClick={onSaveChat} disabled={!messages.length}>
+          <button type="button" className="btn btn-sm" onClick={onSaveChat}>
             {savedNotice ? <BookmarkCheck size={13} color="#16a34a" /> : <Save size={13} />}
             {savedNotice ? 'Saved!' : 'Save Chat'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={onClearChat} disabled={!messages.length}>
+          <button type="button" className="btn btn-sm" onClick={onClearChat}>
             <Trash2 size={13} />
             Clear
           </button>
@@ -129,34 +180,32 @@ export default function HearingPanel({
 
       <div className="panel-body">
         <div className="viewport-box avatar-stage" data-tour="hearing-avatar">
-          <Avatar
+          <SignAvatar3D
             glosses={activeGlosses}
-            runId={replayKey}
             speed={speed}
-            caption={false}
-            onSign={(s) => setActiveGlossIndex(s ? s.unit : -1)}
+            replayKey={replayKey}
+            onActiveStepChange={(idx) => setActiveGlossIndex(idx)}
           />
+
           {/* Floating Hearing Caption + Avatar Signing Glosses */}
           <div className="floating-pill">
             <div style={{ marginBottom: 4, lineHeight: 1.35 }}>
-              <strong style={{ color: 'var(--text-primary)' }}>{caption.label}: </strong>
-              {caption.text ? (
-                <span style={{ color: 'var(--text-secondary)' }}>“{caption.text}”</span>
-              ) : (
-                <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Type or speak a reply below</span>
-              )}
+              <strong style={{ color: 'var(--text-primary)' }}>Hearing User: </strong>
+              <span style={{ color: 'var(--text-secondary)' }}>“{latestHearingMsg}”</span>
             </div>
-            <div className="gloss-row" aria-live="polite">
-              <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Avatar signing:</span>
-              {units.length === 0 ? (
+            <div className="gloss-row">
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+                Avatar signing:
+              </span>
+              {activeGlosses.length === 0 ? (
                 <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>Idle</span>
               ) : (
-                units.map((g, idx) => (
+                activeGlosses.map((g, idx) => (
                   <span key={`${g}-${idx}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <span className={`gloss-chip ${activeGlossIndex === idx ? 'active' : ''}`} aria-current={activeGlossIndex === idx || undefined}>
-                      [{g.replace(/_/g, ' ')}]
+                    <span className={`gloss-chip ${activeGlossIndex === idx ? 'active' : ''}`}>
+                      [{g}]
                     </span>
-                    {idx < units.length - 1 && <span style={{ color: 'var(--text-muted)' }}>→</span>}
+                    {idx < activeGlosses.length - 1 && <span style={{ color: 'var(--text-muted)' }}>→</span>}
                   </span>
                 ))
               )}
@@ -189,14 +238,28 @@ export default function HearingPanel({
                     transition={{ duration: 0.16 }}
                   >
                     <div>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>{m.label}</div>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        {m.label}
+                      </div>
                       <div>{m.text}</div>
                     </div>
                     <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                      <button type="button" className="btn btn-sm" onClick={() => speak(m.text, languageOf(m.text))} title="Replay speech" aria-label="Replay speech">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '2px 8px' }}
+                        onClick={() => speakText(m.text, 'en')}
+                        title="Replay speech"
+                      >
                         <Volume2 size={13} />
                       </button>
-                      <button type="button" className="btn btn-sm" onClick={() => handleReplayMessage(m)} title="Sign on 3D avatar">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: '2px 8px' }}
+                        onClick={() => handleReplayMessage(m)}
+                        title="Sign on 3D avatar"
+                      >
                         Sign
                       </button>
                     </div>
@@ -207,7 +270,11 @@ export default function HearingPanel({
           )}
         </AnimatePresence>
 
-        {micError && <div style={{ fontSize: '0.75rem', color: 'var(--terracotta)', padding: '2px 4px' }} role="alert">{micError}</div>}
+        {micError && (
+          <div style={{ fontSize: '0.75rem', color: 'var(--terracotta)', padding: '2px 4px' }}>
+            {micError}
+          </div>
+        )}
 
         {/* Input + Send + Speak Bar */}
         <form className="input-bar" onSubmit={handleFormSubmit}>
@@ -216,7 +283,7 @@ export default function HearingPanel({
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={listening ? 'Listening…' : 'Type a response...'}
+              placeholder="Type a response..."
               aria-label="Type a response for the 3D avatar to sign"
             />
             <Keyboard size={15} color="#8a8275" />
@@ -227,29 +294,44 @@ export default function HearingPanel({
             onChange={(e) => setLang(e.target.value)}
             aria-label="Speech language"
             title="Speech language (English / Hindi / Odia)"
-            className="lang-select"
+            style={{
+              height: 36,
+              padding: '0 8px',
+              borderRadius: 8,
+              border: '1px solid var(--border-strong)',
+              background: '#fff',
+              fontSize: '0.78rem',
+              color: 'var(--text-secondary)',
+            }}
           >
             <option value="en">EN</option>
             <option value="hi">HI</option>
             <option value="or">OR</option>
           </select>
 
-          <button type="submit" className="btn btn-primary" style={{ height: 36, padding: '0 16px' }} disabled={!inputText.trim()}>
+          <button type="submit" className="btn btn-primary" style={{ height: 36, padding: '0 16px' }}>
             Send
           </button>
 
-          {canListen && (
-            <button type="button" className={`btn ${listening ? 'btn-teal' : ''}`} onClick={handleToggleMic} style={{ height: 36 }}>
-              {listening ? (
-                <motion.span animate={{ scale: [1, 1.25, 1] }} transition={{ duration: 1, repeat: Infinity }} style={{ display: 'inline-flex' }}>
-                  <MicOff size={15} />
-                </motion.span>
-              ) : (
-                <Mic size={15} />
-              )}
-              {listening ? 'Listening…' : 'Speak'}
-            </button>
-          )}
+          <button
+            type="button"
+            className={`btn ${listening ? 'btn-teal' : ''}`}
+            onClick={handleToggleMic}
+            style={{ height: 36 }}
+          >
+            {listening ? (
+              <motion.span
+                animate={{ scale: [1, 1.25, 1] }}
+                transition={{ duration: 1, repeat: Infinity }}
+                style={{ display: 'inline-flex' }}
+              >
+                <MicOff size={15} />
+              </motion.span>
+            ) : (
+              <Mic size={15} />
+            )}
+            {listening ? 'Listening…' : 'Speak'}
+          </button>
         </form>
       </div>
     </section>

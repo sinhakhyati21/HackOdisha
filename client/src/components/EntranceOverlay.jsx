@@ -1,4 +1,3 @@
-// Entrance animation (intro.mp4) from the Yash branch, shown once per page load; Skip or click to unmute.
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -59,7 +58,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
             display: 'grid',
             placeItems: 'center',
             padding: 20,
-            backgroundColor: 'var(--bg-page)',
+            backgroundColor: 'var(--bg)',
             backgroundImage:
               'radial-gradient(ellipse 80% 50% at 50% 45%, rgba(255, 251, 240, 0.78), transparent 72%), linear-gradient(to right, rgba(31, 29, 26, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(31, 29, 26, 0.055) 1px, transparent 1px)',
             backgroundSize: '100% 100%, 44px 44px, 44px 44px',
@@ -86,7 +85,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
                 borderRadius: 20,
                 border: '3px solid var(--border)',
                 boxShadow: '7px 7px 0 var(--border)',
-                background: 'var(--bg-page)',
+                background: 'var(--bg)',
                 overflow: 'hidden',
               }}
             >
@@ -111,7 +110,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
             <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
               <span
                 style={{
-                  fontFamily: "'Noto Sans Oriya', sans-serif",
+                  fontFamily: 'var(--font-odia)',
                   fontSize: '1.2rem',
                   fontWeight: 700,
                   color: 'var(--terracotta)',
@@ -121,11 +120,11 @@ export default function EntranceOverlay({ visible, onFinish }) {
               </span>
               <span
                 style={{
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
+                  fontFamily: 'var(--font-head)',
                   fontSize: '1.3rem',
                   fontWeight: 800,
                   letterSpacing: '-0.02em',
-                  color: 'var(--text-primary)',
+                  color: 'var(--ink)',
                 }}
               >
                 Sanket
@@ -156,7 +155,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
                   fontWeight: 700,
                   border: '2px solid var(--border)',
                   boxShadow: '3px 3px 0 var(--border)',
-                  background: 'var(--ochre-soft)',
+                  background: 'var(--spoken-tint)',
                   borderRadius: 10,
                   cursor: 'pointer',
                 }}
@@ -178,7 +177,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
                 fontWeight: 700,
                 border: '2px solid var(--border)',
                 boxShadow: '3px 3px 0 var(--border)',
-                background: 'var(--bg-surface)',
+                background: 'var(--surface)',
                 borderRadius: 10,
                 cursor: 'pointer',
               }}
