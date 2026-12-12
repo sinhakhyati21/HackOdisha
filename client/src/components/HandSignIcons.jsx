@@ -1,4 +1,4 @@
-// Hand-sign glyphs for the rolling logo and the loading screen (from the Yash branch's HandSignIcons.jsx).
+// Crisp uniform-stroke SVG hand-sign glyphs for Sanket's rolling logo
 
 export function OpenPalmSign({ size = 21 }) {
   return (
@@ -43,11 +43,3 @@ export function OkHandSign({ size = 21 }) {
     </svg>
   );
 }
-
-// In the order the logo rolls through them.
-export const HAND_SIGNS = [
-  { id: 'palm', Icon: OpenPalmSign, label: 'Open palm (hello)' },
-  { id: 'peace', Icon: PeaceSign, label: 'Peace / two' },
-  { id: 'ily', Icon: IlySign, label: 'I love you' },
-  { id: 'ok', Icon: OkHandSign, label: 'OK / good' },
-];
