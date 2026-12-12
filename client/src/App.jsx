@@ -5,6 +5,7 @@ import EmergencyModal from './components/EmergencyModal.jsx';
 import GuidedTourOverlay from './components/GuidedTourOverlay.jsx';
 import HearingPanel from './components/HearingPanel.jsx';
 import HowItWorksView from './components/HowItWorksView.jsx';
+import LoadingBuffer from './components/LoadingBuffer.jsx';
 import Navbar from './components/Navbar.jsx';
 import PhrasesView from './components/PhrasesView.jsx';
 import TextToSignView from './components/TextToSignView.jsx';
@@ -36,8 +37,27 @@ export default function App() {
   const [wsStatus, setWsStatus] = useState('offline');
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [bufferState, setBufferState] = useState({ visible: true, durationMs: 1200 });
   const [savedNotice, setSavedNotice] = useState(false);
   const [largeText, setLargeText] = useState(false);
+  const bufferTimerRef = useRef(null);
+
+  useEffect(() => {
+    bufferTimerRef.current = setTimeout(() => {
+      setBufferState((b) => ({ ...b, visible: false }));
+    }, 1200);
+    return () => clearTimeout(bufferTimerRef.current);
+  }, []);
+
+  function handleSelectTabWithBuffer(nextTab) {
+    if (nextTab === activeTab) return;
+    clearTimeout(bufferTimerRef.current);
+    setBufferState({ visible: true, durationMs: 750 });
+    setActiveTab(nextTab);
+    bufferTimerRef.current = setTimeout(() => {
+      setBufferState((b) => ({ ...b, visible: false }));
+    }, 750);
+  }
 
   useEffect(() => {
     document.documentElement.dataset.largeText = largeText ? 'true' : 'false';
@@ -123,9 +143,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div>
+        <LoadingBuffer visible={bufferState.visible} durationMs={bufferState.durationMs} />
         <Navbar
           activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          onSelectTab={handleSelectTabWithBuffer}
           apiStatus={apiStatus}
           wsStatus={wsStatus}
           onOpenEmergency={() => setEmergencyOpen(true)}

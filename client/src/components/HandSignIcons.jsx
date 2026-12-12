@@ -33,16 +33,6 @@ export function IlySign({ size = 21 }) {
   );
 }
 
-export function IndexPointSign({ size = 21 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10 12V4.2a1.8 1.8 0 0 1 3.6 0V12" />
-      <path d="M13.6 11.2a1.7 1.7 0 0 1 3.4 0v1.3" />
-      <path d="M17 12.2a1.7 1.7 0 0 1 3 1.1v2.2A6 6 0 0 1 14 21.5h-2a5.5 5.5 0 0 1-5.5-5.5v-3a1.7 1.7 0 0 1 3.4 0" />
-    </svg>
-  );
-}
-
 export function OkHandSign({ size = 21 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

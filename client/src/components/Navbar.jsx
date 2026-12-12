@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Compass, ShieldAlert } from 'lucide-react';
 import {
   IlySign,
-  IndexPointSign,
   OkHandSign,
   OpenPalmSign,
   PeaceSign,
@@ -20,7 +19,6 @@ const BRAND_SIGNS = [
   { id: 'palm', Icon: OpenPalmSign, label: 'Open Palm (Hello)' },
   { id: 'peace', Icon: PeaceSign, label: 'Peace / Two' },
   { id: 'ily', Icon: IlySign, label: 'I Love You Sign' },
-  { id: 'point', Icon: IndexPointSign, label: 'Index Sign' },
   { id: 'ok', Icon: OkHandSign, label: 'OK / Good Sign' },
 ];
 
@@ -37,7 +35,7 @@ export default function Navbar({
 
     const triggerQuickRoll = () => {
       // Smooth, clearly visible roll through all hand signs: 1 -> 2 -> 3 -> 4 -> 0
-      const sequence = [1, 2, 3, 4, 0];
+      const sequence = [1, 2, 3, 0];
       stepTimers.forEach(clearTimeout);
       stepTimers = sequence.map((idx, i) =>
         setTimeout(() => setSignIdx(idx), (i + 1) * 420)
@@ -71,10 +69,10 @@ export default function Navbar({
             <AnimatePresence mode="wait">
               <motion.div
                 key={BRAND_SIGNS[signIdx].id}
-                initial={{ y: 14, rotate: -24, opacity: 0, scale: 0.86 }}
-                animate={{ y: 0, rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ y: -14, rotate: 24, opacity: 0, scale: 0.86 }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ y: 14, opacity: 0, scale: 0.9 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: -14, opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 style={{ display: 'grid', placeItems: 'center' }}
               >
                 <CurrentSignIcon size={21} />
