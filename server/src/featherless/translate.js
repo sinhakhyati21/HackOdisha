@@ -9,12 +9,13 @@ const MAX_GLOSSES = 30;
 export const cleanGloss = (g) =>
   String(g).toUpperCase().trim().replace(/\s+/g, '_').replace(/[^A-Z0-9_]/g, '');
 
-const TEXT_TO_GLOSS_SYSTEM = `You translate English (or Hinglish) into Indian Sign Language (ISL) glosses for a signing avatar.
+const TEXT_TO_GLOSS_SYSTEM = `You translate English, Hindi or Hinglish (Hindi may be in Devanagari script) into Indian Sign Language (ISL) glosses for a signing avatar.
 Rules:
 - Output ISL word order: time words first, then topic/subject, object, verb. Question words (WHAT, WHERE, WHEN, WHO, WHY, HOW) go at the end.
 - Drop articles (a, an, the), forms of "be" (is, am, are, was), "do/does" helpers and most prepositions.
 - Use the base form of words: no -ing/-ed/-s endings. Pronouns: I/my/me -> ME, you/your -> YOU.
 - PREFER a gloss from the KNOWN SIGNS list whenever one has the same meaning (e.g. "drink" -> WATER, "physician" -> DOCTOR, "thanks" -> THANK_YOU).
+- Glosses are always English words, also for Hindi input (पानी -> WATER).
 - If no known sign fits, keep the plain English word in uppercase; the avatar will fingerspell it. Keep names and places as one word each.
 - Numbers as words (TWO, TEN).
 - Each gloss is one uppercase token; join multi-word signs with _ (THANK_YOU).

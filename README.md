@@ -34,6 +34,8 @@ Open http://localhost:5173.
 
 Optional: copy `server/.env.example` to `server/.env` to change the port / allowed origin.
 
+Voice: with `GNANI_API_KEY` in `server/.env`, spoken sentences use Gnani's Indian English voice and the hearing person can speak English or Hindi (Gnani detects which). Without it, or if a Gnani call fails, the browser's own speech is used (Chrome or Edge for listening).
+
 ## API
 
 | Method | Path             | Description        |

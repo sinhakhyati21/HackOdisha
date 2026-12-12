@@ -133,6 +133,7 @@ No Python service is needed.
 | POST | `/api/llm/text-to-gloss` | `{ text, lang }` → `{ glosses: string[] }` |
 | POST | `/api/speech/tts` | `{ text, lang }` → audio (Gnani) |
 | POST | `/api/speech/stt` | audio → `{ text }` (Gnani) |
+| GET | `/api/speech/status` | `{ configured }`: the client uses the browser's voice when Gnani isn't set up |
 
 LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`, JSON-only replies (parse defensively: take the text between the first `{` and last `}`).
 

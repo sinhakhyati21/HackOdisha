@@ -260,3 +260,28 @@ test('knowledge base: a slightly different live sign still retrieves the right w
   const top = rankGlosses(noisy, kb).slice(0, 15).map((r) => r.gloss);
   assert.ok(top.includes('WATER'), top.join(','));
 });
+
+// ---- Voice: WAV recording for Gnani ----
+
+test('toWav: 48 kHz float samples become a valid 16 kHz 16-bit mono WAV', async () => {
+  const { toWav } = await import('../src/lib/speech.js');
+  const tone = new Float32Array(48000).map((_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48000)); // 1 s
+  const blob = toWav([tone.subarray(0, 20000), tone.subarray(20000)], 48000, 16000);
+  const view = new DataView(await blob.arrayBuffer());
+  const tag = (at) => String.fromCharCode(...new Uint8Array(view.buffer, at, 4));
+  assert.equal(tag(0), 'RIFF');
+  assert.equal(tag(8), 'WAVE');
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint16(22, true), 1);
+  assert.equal(view.getUint32(40, true), 16000 * 2); // 1 s of 16-bit samples
+  let peak = 0;
+  for (let i = 44; i < view.byteLength; i += 2) peak = Math.max(peak, Math.abs(view.getInt16(i, true)));
+  assert.ok(peak > 15000 && peak < 16500, `peak ${peak}`); // ~0.5 of full scale survives
+});
+
+test('languageOf: Devanagari text is spoken in Hindi, everything else in Indian English', async () => {
+  const { languageOf } = await import('../src/lib/speech.js');
+  assert.equal(languageOf('मुझे बुखार है'), 'hi-IN');
+  assert.equal(languageOf('Mujhe bukhar hai'), 'en-IN');
+  assert.equal(languageOf('I have a fever.'), 'en-IN');
+});

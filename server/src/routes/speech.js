@@ -1,31 +1,30 @@
-import { Router } from 'express';
-import multer from 'multer';
-import { HttpError } from '../lib/http.js';
+import express, { Router } from 'express';
+import { isConfigured, speechToText, textToSpeech } from '../gnani/index.js';
 
-// Gnani REST STT accepts clips up to 30 s; 10 MB is plenty for that.
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const router = Router();
 
-export default function speechRouter(gnani) {
-  const router = Router();
+// Is Gnani set up? The client uses the browser's own voice when it is not.
+router.get('/status', (req, res) => {
+  res.json({ provider: 'gnani', configured: isConfigured() });
+});
 
-  // multipart/form-data: one audio file (field name "audio"), lang=hi-IN|en-IN|auto
-  // -> { text, language }
-  router.post('/stt', upload.any(), async (req, res) => {
-    const file = req.files?.[0];
-    if (!file?.buffer?.length) {
-      throw new HttpError(400, 'Send the recording as multipart/form-data with an audio file field named "audio"');
-    }
-    res.json(await gnani.stt(file.buffer, file.mimetype, req.body?.lang));
-  });
+// Body: the recording itself (Content-Type audio/wav from the client), ?lang=auto|hi-IN|en-IN,hi-IN
+// -> { text, language }
+router.post('/stt', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '10mb' }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) {
+    return res.status(400).json({ error: 'Send the recording as the request body with Content-Type audio/wav' });
+  }
+  res.json(await speechToText(req.body, req.get('content-type'), req.query.lang));
+});
 
-  // { text, lang } -> audio/wav
-  router.post('/tts', async (req, res) => {
-    const { text, lang } = req.body ?? {};
-    const { audio, contentType } = await gnani.tts(text, lang);
-    res.set('Content-Type', contentType);
-    res.set('Cache-Control', 'no-store');
-    res.send(audio);
-  });
+// { text, lang? } -> audio/wav
+router.post('/tts', async (req, res) => {
+  const { text, lang } = req.body || {};
+  if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'text is required' });
+  const { audio, contentType } = await textToSpeech(text, lang);
+  res.set('Content-Type', contentType);
+  res.set('Cache-Control', 'no-store');
+  res.send(audio);
+});
 
-  return router;
-}
+export default router;

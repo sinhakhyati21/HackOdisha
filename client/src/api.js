@@ -1,6 +1,6 @@
 // Thin fetch wrapper. In dev, Vite proxies /api to the Node server.
 import { matchLocally } from './lib/matcher.js';
-const BASE = import.meta.env.VITE_API_URL || '/api';
+const BASE = import.meta.env?.VITE_API_URL || '/api'; // env is undefined in node tests
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
@@ -43,6 +43,29 @@ export const api = {
   warmupSign: () => request('/sign/warmup', { method: 'POST' }).catch(() => null),
 
   health: () => request('/health'),
+
+  // Is Gnani (Indian-language speech) set up on the server? -> { provider, configured }
+  speechStatus: () => request('/speech/status'),
+
+  // WAV recording -> { text, language } (Gnani speech to text). lang: "auto" = English or Hindi.
+  speechToText: (wav, lang = 'auto') =>
+    request(`/speech/stt?lang=${encodeURIComponent(lang)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav }),
+
+  // Text -> audio Blob (Gnani text to speech)
+  async textToSpeech(text, lang = 'en-IN') {
+    const res = await fetch(`${BASE}/speech/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const err = new Error(body.error || `Request failed: ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.blob();
+  },
 
   // Is the LLM (Featherless) set up on the server? -> { provider, configured, model }
   llmStatus: () => request('/llm/status'),
