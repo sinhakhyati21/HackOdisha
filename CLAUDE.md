@@ -1,0 +1,84 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repo.
+
+## Project
+
+**Sanket**: a live, two-way Indian Sign Language (ISL) ↔ speech translator for the deaf community, built for HackOdisha in a 10–15 hour window. The full plan, priorities, schedule and current status are in [PLAN.md](PLAN.md); read it before starting a feature.
+
+- **Sign → text/voice:** webcam → MediaPipe hand + body points (browser) → segment signs by motion → feature extractor writes a short text description of each sign → LLM matches it against `signs.json` → sign words (glosses) → LLM → sentence → text to speech.
+- **Voice → sign:** speech to text → LLM (English → ISL word order) → 3D avatar (Three.js, reused from Sign-Kit) plays each sign; fingerspell unknown words.
+
+## Priorities (hackathon rules)
+
+- **Simple and working beats complete.** Build the Must-have features in PLAN.md §5 before anything else.
+- No database, no auth, no TypeScript migration, no heavy UI libraries, no Python service. Use `localStorage` for persistence.
+- Don't train or host models. Recognition = MediaPipe + text description + LLM. The fallback is nearest-match against the same recorded samples, in the browser.
+- Never add a feature listed under "Cut" in PLAN.md unless asked (e.g. the QR message card was dropped on purpose).
+- Prefer small, self-contained files and plain React state (no Redux).
+
+## Layout
+
+```
+client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash routing (#/talk)
+  src/App.jsx            shell + nav + routes
+  src/api.js             all backend calls (falls back to simple rules if a route is missing)
+  src/lib/router.js      tiny hash router
+  src/lib/speech.js      speak() / listen() via Web Speech API (swap to Gnani here)
+  src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper), Logo.jsx
+  src/avatar/SignPlayer.js  Three.js scene, loads /models/ybot.glb, plays sign keyframes
+  src/avatar/signs.js    sign animations ported from Sign-Kit (4 words + A–Z + rest pose)
+  src/avatar/moreSigns.js  20 more word signs built from hand shapes + positions, and gloss aliases (I→ME)
+public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
+  src/pages/             Home, Talk, Sign, Phrases
+  src/data/phrases.js    emergency + place phrases
+  src/lib/tracker.js     MediaPipe HandLandmarker + PoseLandmarker lite (lazy-loaded), point overlay
+  src/lib/landmarks.js   MediaPipe point numbers + right/left hand assignment (pose wrists)
+  src/lib/segmenter.js   sign start/end detection (speeds in shoulder widths per second)
+  src/lib/features.js    points → text description
+  src/lib/matcher.js     in-browser backup recogniser (phrase overlap with signs.json)
+  src/lib/dictionary.js  signs.json + recordings saved in localStorage
+  src/lib/useSignReader.js  hook: camera → tracker → segmenter → description → /api/sign/recognize → onSign
+  src/components/RecordPanel.jsx  recording mode (#/talk?record=1, always shown in dev)
+  src/data/signs.json    sign dictionary (gloss → example descriptions), filled from recording mode
+  test/                  node:test logic tests with synthetic frames (npm test in client/)
+server/   Express 5, ES modules (port 5000)
+  src/app.js             middleware + routes
+  src/routes/            one file per area (sign.js, llm.js, speech.js); mount in routes/index.js
+  src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
+  src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }
+  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js)
+PLAN.md   build plan
+```
+
+The `items` route in `server/` is leftover boilerplate; remove it freely.
+
+## Commands
+
+```bash
+npm install && npm run install:all   # first-time setup
+npm run dev                          # server :5000 + client :5173
+npm run build                        # build client
+```
+
+## Conventions
+
+- **Secrets:** API keys (Featherless, Gnani) live only in `server/.env`, never in `client/`. Every LLM or speech call goes through Express. Keep `server/.env.example` updated with key names (no values).
+- **Server:** ES modules, `async` route handlers, errors passed to the existing `errorHandler`. Respond with JSON `{ error }` on failure.
+- **LLM:** Featherless exposes an OpenAI-compatible API (`https://api.featherless.ai/v1/chat/completions`); called with `fetch` from Express in `server/src/featherless/`, only through `generateJson()`. Key `FEATHERLESS_API_KEY`, model from `LLM_MODEL` env var. `temperature: 0`, short prompts, JSON-only replies, parse defensively. 1–3 s latency per call is acceptable. The client falls back to simple rules when the LLM fails and shows a note.
+- **Recognition:** send the LLM only the text description of a sign, never raw coordinates or video. One request per sign, never per frame. Confidence threshold starts at 0.6; `UNKNOWN` is ignored.
+- **Feature extractor:** measure distances in shoulder widths so it works at any camera distance. The preview video is mirrored but MediaPipe points are not; handle "right hand" consistently.
+- **Sign dictionary:** `signs.json` entries come from the app's recording mode (copy the extractor's own output), 2–3 examples per sign. Don't hand-write descriptions in different wording.
+- **Glosses (ISL words):** uppercase tokens (`ME`, `FEVER`, `TWO`, `DAY`). `signs.json` keys and avatar animation names must use the same gloss strings.
+- **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically, unless "AI analyze" is on: then the LLM returns a recipe `{ both, parts: [{ hand, at, move }] }` and `composeSign()` in `moreSigns.js` builds it. The recipe vocabulary lives in both `analyze.js` and `moreSigns.js`; keep them in sync.
+- **Talk screen hook:** recognised signs go into `Talk.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Speak aloud) already works.
+- **Camera/mic:** require HTTPS or localhost. Always handle a denied permission with a visible message. The in-app browser pane blocks the camera; test it in Chrome/Edge.
+- **Credits:** reused code (MediaPipe, Sign-Kit, CWASA/SiGML) must keep its license and be credited in README.md.
+
+## Design
+
+The UI follows the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). Brand name: **Sanket**.
+
+- Font: Atkinson Hyperlegible only. Base size 18px.
+- Colour means who is talking: teal (`--signed`) = deaf user/signed, amber (`--spoken`) = hearing person/spoken, red (`--sos`) = emergency only. Everything else neutral. Tokens are in `client/src/index.css`.
+- Accessible: large text, high contrast, 48px+ tap targets, visible focus, captions always visible, reduced motion respected.
