@@ -67,14 +67,14 @@ export default function Talk({ query = new URLSearchParams() }) {
 
   // After a pause in signing, ask the LLM for a sentence.
   useEffect(() => {
-    if (!words.length) return;
+    if (!words.length || reader.pending) return; // wait until every sign has been read
     const t = setTimeout(async () => {
       const res = await api.glossToText(words.map((w) => w.word));
       setSentence(res.sentence);
       setAlternatives(res.alternatives || []);
     }, PAUSE_MS);
     return () => clearTimeout(t);
-  }, [words]);
+  }, [words, reader.pending]);
 
   const add = (who, msg) => setMessages((m) => [...m, { who, text: msg, at: Date.now() }]);
 
@@ -160,11 +160,14 @@ export default function Talk({ query = new URLSearchParams() }) {
 
         <div className="live" hidden={recording}>
           <div className="live-words" aria-live="polite">
-            {words.length ? (
-              words.map((w, i) => <span key={i} className={w.confidence < 0.6 ? 'gloss pending' : 'gloss'}>{w.word}</span>)
-            ) : (
-              <span className="hint">Recognised signs appear here as words.</span>
-            )}
+            {words.map((w, i) => (
+              <span key={i} className={w.confidence < 0.6 ? 'gloss pending' : 'gloss'}>{w.word}</span>
+            ))}
+            {/* one placeholder per sign still being read, so the signer can keep going */}
+            {Array.from({ length: reader.pending }, (_, i) => (
+              <span key={`p${i}`} className="gloss pending" aria-label="Reading sign">…</span>
+            ))}
+            {!words.length && !reader.pending && <span className="hint">Recognised signs appear here as words.</span>}
           </div>
 
           {sentence && <p className="live-sentence">{sentence}</p>}
@@ -179,7 +182,7 @@ export default function Talk({ query = new URLSearchParams() }) {
           )}
 
           <div className="live-meta">
-            <span className="confidence">{avg !== null ? `${avg}% sure` : 'Sign, pause, sign'}</span>
+            <span className="confidence">{avg !== null ? `${avg}% sure` : 'Sign word by word'}</span>
             <div className="row">
               {import.meta.env.DEV && (
                 <button className="btn btn-ghost" onClick={() => onSign(DEMO_SIGNS[words.length % DEMO_SIGNS.length])}>

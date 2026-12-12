@@ -191,3 +191,49 @@ test('matchLocally picks the closest dictionary entry', () => {
   assert.equal(matchLocally('anything', {}).gloss, 'UNKNOWN');
   assert.equal(similarity(dict.ME[0], dict.ME[0]), 1);
 });
+
+// ---- Flowing signing (no pause between signs) ----
+
+function run(seg, steps) {
+  const events = [];
+  let t = 0;
+  for (const right of steps) {
+    const e = seg.push(frame(t, { right }));
+    t += 33;
+    if (e) events.push(e);
+  }
+  return events;
+}
+
+test('segmenter splits two signs that flow into each other (shape + place change)', () => {
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 })); // raised, still
+  // sign 1: flat hand at chest, moving down
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 + i * 10 }));
+  // flow: fist travelling up to the head, slowing as it arrives (no pause)
+  const path = [380, 320, 260, 205, 160, 125, 100, 85, 76, 72, 70];
+  for (const y of path) steps.push(hand('right', { x: 300, y }, []));
+  // sign 2: small fast taps at the head, then a real pause
+  for (let i = 0; i < 10; i++) steps.push(hand('right', { x: 300, y: 70 + (i % 2) * 30 }, []));
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 70 }, []));
+
+  const events = run(createSegmenter(), steps);
+  const ends = events.filter((e) => e.type === 'end');
+  assert.deepEqual(events.map((e) => e.type), ['start', 'end', 'end']);
+  assert.equal(ends[0].continues, true);
+  assert.equal(ends[0].reason, 'change');
+  assert.equal(ends[1].reason, 'pause');
+  assert.match(describeSign(ends[0].frames).text, /flat hand/);
+  assert.match(describeSign(ends[1].frames).text, /fist/);
+});
+
+test('segmenter keeps a repeated movement (same shape and place) as one sign', () => {
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 }, ['index']));
+  // tap down-up three times at the chest
+  for (let i = 0; i < 24; i++) steps.push(hand('right', { x: 300, y: 300 + 40 * Math.abs(Math.sin((i / 8) * Math.PI)) }, ['index']));
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 }, ['index']));
+  const events = run(createSegmenter(), steps);
+  assert.deepEqual(events.map((e) => e.type), ['start', 'end']);
+  assert.match(describeSign(events[1].frames).text, /repeated/);
+});

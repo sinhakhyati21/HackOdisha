@@ -35,7 +35,9 @@ Webcam (30 fps)
   → Segmenter                                                   [browser]
        distances measured in shoulder widths (works at any distance from camera)
        start: speed > 0.02 for 3 frames
-       end:   speed < 0.008 for 300 ms, or hands drop below hips / leave frame
+       end:   speed < 0.008 for 200 ms, or hands drop below hips / leave frame,
+              or (flowing signing) the hands slow down while the handshape or place
+              (head / chest / low) has changed for 4+ frames: the next sign starts there
        ignore segments shorter than 250 ms
   → Feature extractor (start / middle / end key frames)          [browser]
        "Right hand: index+middle open, palm facing camera, at forehead,
@@ -50,7 +52,7 @@ Webcam (30 fps)
   → show in chat + text to speech
 ```
 
-UI hint for users: **"Sign → pause → sign"**. Show a small "reading sign…" indicator while a request is in flight.
+UI hint for users: **"Sign word by word"**: a brief stop or a change of handshape/place separates signs, no long pause needed. The in-browser match is used straight away when it is confident (≥ 0.75); otherwise the LLM decides. Show a small "reading sign…" indicator while a request is in flight.
 
 ### Feature extractor rules
 

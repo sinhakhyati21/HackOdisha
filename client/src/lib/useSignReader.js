@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createSegmenter } from './segmenter.js';
 import { describeSign } from './features.js';
+import { matchLocally } from './matcher.js';
 import { api } from '../api.js';
 
 export const CONFIDENCE_MIN = 0.6; // below this the word is shown greyed out (Talk.jsx)
+// If the instant in-browser match is at least this sure, use it and skip the LLM round trip.
+const LOCAL_TRUST = 0.75;
 
 /**
  * @param {object} opts
@@ -48,11 +51,17 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
         sample?.({ description: sign.text });
         return;
       }
+      // Fast path: a close match against the recordings needs no network.
+      const { getDictionary: getDict } = latest.current;
+      const local = matchLocally(sign.text, getDict());
       setPending((n) => n + 1);
       queue = queue
         .then(async () => {
           const { getDictionary: dict, onSign: emit } = latest.current;
-          const res = await api.recognizeSign(sign.text, dict());
+          const res =
+            local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_TRUST
+              ? { ...local, source: 'local' }
+              : await api.recognizeSign(sign.text, dict());
           if (stopped || !res || res.gloss === 'UNKNOWN') return;
           emit?.({
             word: res.gloss,
@@ -93,7 +102,8 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
               const event = segmenter.push(frame);
               if (event?.type === 'start') setStatus('Signing…');
               else if (event) {
-                setStatus('Watching for signs');
+                // `continues`: the signer flowed straight into the next sign
+                if (!event.continues) setStatus('Watching for signs');
                 if (event.type === 'end') handleSegment(event.frames);
               }
             }
@@ -117,5 +127,5 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shownStatus = pending > 0 && status === 'Watching for signs' ? 'Reading sign…' : status;
-  return { status: shownStatus, error, description };
+  return { status: shownStatus, error, description, pending };
 }
