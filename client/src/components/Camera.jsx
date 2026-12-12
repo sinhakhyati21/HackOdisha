@@ -34,7 +34,7 @@ export default function Camera({ on, onToggle, videoRef, canvasRef, status }) {
         </>
       ) : (
         <div className="camera-empty">
-          <p>{error || 'Turn on the camera and sign one word at a time, with a short pause between signs.'}</p>
+          <p>{error || 'Turn on the camera and sign one word at a time. A brief stop or a change of handshape starts the next word.'}</p>
           <button className="btn btn-signed" onClick={() => onToggle(true)}>
             Turn on camera
           </button>

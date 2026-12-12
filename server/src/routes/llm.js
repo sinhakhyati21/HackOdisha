@@ -31,9 +31,9 @@ router.post('/analyze', async (req, res) => {
 
 // { glosses: string[] } -> { sentence, alternatives }
 router.post('/gloss-to-text', async (req, res) => {
-  const { glosses } = req.body || {};
+  const { glosses, options } = req.body || {};
   if (!Array.isArray(glosses) || !glosses.length) return badRequest(res, 'glosses must be a non-empty array');
-  res.json(await glossToText(glosses.slice(0, 30)));
+  res.json(await glossToText(glosses.slice(0, 30), Array.isArray(options) ? options.slice(0, 30) : []));
 });
 
 export default router;

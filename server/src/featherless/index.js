@@ -2,4 +2,5 @@
 export { isConfigured, config, generateJson } from './client.js';
 export { textToGloss, glossToText, cleanGloss } from './translate.js';
 export { analyzeText, HANDS, PLACES, MOVES } from './analyze.js';
-export { recognizeSign, UNKNOWN } from './recognize.js';
+export { recognizeSign, warmUp, UNKNOWN } from './recognize.js';
+export { describeSigns } from './describe.js';

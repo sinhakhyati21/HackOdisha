@@ -35,7 +35,9 @@ Webcam (30 fps)
   → Segmenter                                                   [browser]
        distances measured in shoulder widths (works at any distance from camera)
        start: speed > 0.02 for 3 frames
-       end:   speed < 0.008 for 300 ms, or hands drop below hips / leave frame
+       end:   speed < 0.008 for 200 ms, or hands drop below hips / leave frame,
+              or (flowing signing) the hands slow down while the handshape or place
+              (head / chest / low) has changed for 4+ frames: the next sign starts there
        ignore segments shorter than 250 ms
   → Feature extractor (start / middle / end key frames)          [browser]
        "Right hand: index+middle open, palm facing camera, at forehead,
@@ -50,7 +52,7 @@ Webcam (30 fps)
   → show in chat + text to speech
 ```
 
-UI hint for users: **"Sign → pause → sign"**. Show a small "reading sign…" indicator while a request is in flight.
+UI hint for users: **"Sign word by word"**: a brief stop or a change of handshape/place separates signs, no long pause needed. The in-browser match is used straight away when it is confident (≥ 0.75). Otherwise a chip appears at once (the local guess greyed out, or "…") and the LLM confirms or corrects it in the background, with the whole dictionary in the prompt (only the 15 closest words once it has more than 25), 2 checks at a time. Answers are cached on the client and server, and the LLM is woken up when the camera turns on. Show a small "reading sign…" indicator while a request is in flight.
 
 ### Feature extractor rules
 
@@ -126,10 +128,12 @@ No Python service is needed.
 | Method | Path | Body → Response |
 |---|---|---|
 | POST | `/api/sign/recognize` | `{ description, dictionary }` → `{ gloss, confidence, alternatives }` (the client sends `signs.json` + its local recordings) |
+| POST | `/api/sign/describe` | `{ glosses }` → `{ signs: { GLOSS: [description] } }`: AI-written descriptions in the extractor's phrases, so signs work without recording |
 | POST | `/api/llm/gloss-to-text` | `{ glosses: string[] }` → `{ sentence, alternatives: string[] }` |
 | POST | `/api/llm/text-to-gloss` | `{ text, lang }` → `{ glosses: string[] }` |
 | POST | `/api/speech/tts` | `{ text, lang }` → audio (Gnani) |
 | POST | `/api/speech/stt` | audio → `{ text }` (Gnani) |
+| GET | `/api/speech/status` | `{ configured }`: the client uses the browser's voice when Gnani isn't set up |
 
 LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`, JSON-only replies (parse defensively: take the text between the first `{` and last `}`).
 
@@ -166,7 +170,7 @@ LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`
 | Screen | Route | Priority | Status |
 |---|---|---|---|
 | Home / landing | `#/` | Should | Done |
-| Live conversation | `#/talk` | **Must** | Done: webcam preview with MediaPipe point overlay, segmenter + feature extractor, `/api/sign/recognize` (LLM) with in-browser fallback, word chips, "Did you mean", Speak aloud, typed/spoken replies, Watch in ISL, Save chat. Recording mode (`#/talk?record=1`) builds `signs.json`, which is still empty: record the demo signs |
+| Live conversation | `#/talk` | **Must** | Done: webcam preview with MediaPipe point overlay, segmenter + feature extractor, `/api/sign/recognize` (LLM) with in-browser fallback, word chips, "Did you mean", Speak aloud, typed/spoken replies, Watch in ISL, Save chat. Recording mode (`#/talk?record=1`) builds `signs.json`. Recognition is RAG over a built-in knowledge base (~770 ISL signs converted from HamNoSys notation, plus ~140 common and avatar words described by the AI once), so no one has to type meanings; recordings make signs more accurate |
 | Text to sign (avatar) | `#/sign` | **Must** | 3D avatar done (Sign-Kit ybot + its animations). Has a "Try a sign" panel. 24 word signs: 4 from Sign-Kit (HOME, PERSON, TIME, YOU) + 20 in `avatar/moreSigns.js` (ME, HELLO, THANK_YOU, PLEASE, SORRY, YES, NO, HELP, WATER, EAT, CALL, DEAF, WRITE, WHERE, GOOD, STOP, PAIN, COME, DOCTOR, FEVER) with aliases (I→ME, PHONE→CALL…), plus A–Z fingerspelling |
 | Phrases + Emergency | `#/phrases` | Should | Done |
 
