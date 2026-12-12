@@ -25,7 +25,11 @@ client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash rout
   src/api.js             all backend calls (falls back to simple rules if a route is missing)
   src/lib/router.js      tiny hash router
   src/lib/speech.js      speak() / listen() via Web Speech API (swap to Gnani here)
-  src/components/        Camera.jsx, Avatar.jsx (placeholder for the 3D avatar), Logo.jsx
+  src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper), Logo.jsx
+  src/avatar/SignPlayer.js  Three.js scene, loads /models/ybot.glb, plays sign keyframes
+  src/avatar/signs.js    sign animations ported from Sign-Kit (4 words + A–Z + rest pose)
+  src/avatar/moreSigns.js  20 more word signs built from hand shapes + positions, and gloss aliases (I→ME)
+public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
   src/pages/             Home, Talk, Sign, Phrases
   src/data/phrases.js    emergency + place phrases
   (planned) src/lib/tracker.js    MediaPipe setup
@@ -57,6 +61,7 @@ npm run build                        # build client
 - **Feature extractor:** measure distances in shoulder widths so it works at any camera distance. The preview video is mirrored but MediaPipe points are not; handle "right hand" consistently.
 - **Sign dictionary:** `signs.json` entries come from the app's recording mode (copy the extractor's own output), 2–3 examples per sign. Don't hand-write descriptions in different wording.
 - **Glosses (ISL words):** uppercase tokens (`ME`, `FEVER`, `TWO`, `DAY`). `signs.json` keys and avatar animation names must use the same gloss strings.
+- **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically.
 - **Talk screen hook:** recognised signs go into `Talk.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Speak aloud) already works.
 - **Camera/mic:** require HTTPS or localhost. Always handle a denied permission with a visible message. The in-app browser pane blocks the camera; test it in Chrome/Edge.
 - **Credits:** reused code (MediaPipe, Sign-Kit, CWASA/SiGML) must keep its license and be credited in README.md.

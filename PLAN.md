@@ -167,7 +167,7 @@ LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`
 |---|---|---|---|
 | Home / landing | `#/` | Should | Done |
 | Live conversation | `#/talk` | **Must** | UI done: webcam preview, word chips, "Did you mean", Speak aloud, typed/spoken replies, Watch in ISL, Save chat. Needs real recognition (`onSign`) |
-| Text to sign (avatar) | `#/sign` | **Must** | UI done with a placeholder avatar (`Avatar.jsx`). Needs the 3D avatar |
+| Text to sign (avatar) | `#/sign` | **Must** | 3D avatar done (Sign-Kit ybot + its animations). Has a "Try a sign" panel. 24 word signs: 4 from Sign-Kit (HOME, PERSON, TIME, YOU) + 20 in `avatar/moreSigns.js` (ME, HELLO, THANK_YOU, PLEASE, SORRY, YES, NO, HELP, WATER, EAT, CALL, DEAF, WRITE, WHERE, GOOD, STOP, PAIN, COME, DOCTOR, FEVER) with aliases (I→ME, PHONE→CALL…), plus A–Z fingerspelling |
 | Phrases + Emergency | `#/phrases` | Should | Done |
 
 `client/src/api.js` already calls the LLM routes and falls back to simple rules while they don't exist.
@@ -178,9 +178,9 @@ LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`
 
 | Hours | A: Recognition | B: Avatar / frontend | C: Backend / AI | D: Signs / QA |
 |---|---|---|---|---|
-| **0–2** | MediaPipe running, points drawn over the video | Sign-Kit avatar renders in React **(go/no-go)** | Express routes + Featherless key working | Pick 15–20 clearly different demo signs, write the demo script |
-| **2–5** | Segmenter + feature extractor, descriptions shown on screen | Avatar plays a gloss list | `/sign/recognize` prompt, `/llm/gloss-to-text`, `/llm/text-to-gloss` | Recording mode: build `signs.json` (2–3 examples per sign, different people) |
-| **5–8** | Connect to Talk (`onSign`), tune thresholds | Map glosses to avatar animations, fingerspelling fallback | Speech to text / text to speech | Test every sign, fix weak dictionary entries |
+| **0–2** | MediaPipe running, points drawn over the video | Avatar is done: start writing animations for the demo words (HELLO, ME, FEVER, TWO, DAY, …) in `signs.js` | Express routes + Featherless key working | Pick 15–20 clearly different demo signs, write the demo script |
+| **2–5** | Segmenter + feature extractor, descriptions shown on screen | More demo-word animations; check each against the ISLRTC dictionary | `/sign/recognize` prompt, `/llm/gloss-to-text`, `/llm/text-to-gloss` | Recording mode: build `signs.json` (2–3 examples per sign, different people) |
+| **5–8** | Connect to Talk (`onSign`), tune thresholds | Finish demo-word animations, polish avatar timing | Speech to text / text to speech | Test every sign, fix weak dictionary entries |
 | **8–11** | Accuracy fixes | Polish screens | Gnani integration | Phrase lists, more testing |
 | **11–13** | **Everyone:** integrate and deploy | | | |
 | **13–15** | **Feature freeze.** Rehearse the demo 5+ times and record a backup demo video | | | |

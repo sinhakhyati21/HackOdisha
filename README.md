@@ -44,3 +44,7 @@ Optional: copy `server/.env.example` to `server/.env` to change the port / allow
 | DELETE | /api/items/:id   | Delete an item     |
 
 Items are kept in memory, so swap in a real database (MongoDB, Postgres, …) when you need persistence.
+
+## Credits
+
+- 3D avatar model (`client/public/models/ybot.glb`) and sign animations (`client/src/avatar/signs.js`) are taken from [Sign-Kit: An Avatar-based ISL Toolkit](https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit). That repository does not state a license; get the authors' permission before any public or commercial use. The character itself is a Mixamo (Adobe) model.

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Avatar from '../components/Avatar.jsx';
+import { hasSign } from '../avatar/SignPlayer.js';
+import { WORDS, LETTERS } from '../avatar/signs.js';
 import { api } from '../api.js';
 import { listen, canListen } from '../lib/speech.js';
 
@@ -24,6 +26,12 @@ export default function Sign({ query }) {
     const next = [clean, ...recent.filter((r) => r !== clean)].slice(0, 5);
     setRecent(next);
     localStorage.setItem(STORE, JSON.stringify(next));
+  }
+
+  // Play a single sign from the "Try a sign" list.
+  function tryOne(gloss) {
+    setGlosses([gloss]);
+    setRunId((n) => n + 1);
   }
 
   // Opened from "Watch in ISL": play straight away.
@@ -86,11 +94,31 @@ export default function Sign({ query }) {
         <Avatar glosses={glosses} runId={runId} speed={slow ? 0.6 : 1} />
         <div className="stage-bar">
           <div className="glosses">
-            {glosses.length ? glosses.map((g, i) => <span key={i} className="gloss">{g}</span>) : <span className="hint">Signs will be listed here.</span>}
+            {glosses.length ? (
+              glosses.map((g, i) => (
+                <span key={i} className={hasSign(g) ? 'gloss' : 'gloss spelled'} title={hasSign(g) ? 'Signed' : 'Fingerspelled'}>{g}</span>
+              ))
+            ) : (
+              <span className="hint">Signs will be listed here.</span>
+            )}
           </div>
           <div className="row">
             <button className="btn" disabled={!glosses.length} onClick={() => setRunId((n) => n + 1)}>Replay</button>
             <button className="btn" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>{slow ? 'Normal speed' : 'Slower'}</button>
+          </div>
+        </div>
+        <div className="stage-bar try">
+          <h2>Try a sign</h2>
+          <p className="hint">Filled words have their own sign. Outlined words are fingerspelled letter by letter.</p>
+          <div className="glosses">
+            {Object.keys(WORDS).map((w) => (
+              <button key={w} className="gloss" onClick={() => tryOne(w)}>{w}</button>
+            ))}
+          </div>
+          <div className="glosses">
+            {Object.keys(LETTERS).map((l) => (
+              <button key={l} className="gloss spelled" onClick={() => tryOne(l)} aria-label={`Fingerspell ${l}`}>{l}</button>
+            ))}
           </div>
         </div>
       </div>
