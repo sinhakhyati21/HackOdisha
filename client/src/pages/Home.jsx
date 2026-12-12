@@ -8,7 +8,7 @@ export default function Home() {
           <h1>
             <span className="l1">Sign.</span>
             <span className="l2">Speak.</span>
-            <span>Understand each other.</span>
+            <span className="l3">Understand each other.</span>
           </h1>
           <p>Indian Sign Language to text and voice, and speech back to sign. One screen for deaf and hearing people to talk.</p>
           <div className="hero-actions">
@@ -25,7 +25,7 @@ export default function Home() {
             <span className="gloss">FEVER</span>
           </div>
           <p className="live-sentence">“Hello, I have a fever.”</p>
-          <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '0.25rem 0' }} />
+          <hr />
           <div className="who spoken"><h2>Spoken by the receptionist</h2></div>
           <p className="live-sentence">“Since when do you have it?”</p>
           <div className="glosses">

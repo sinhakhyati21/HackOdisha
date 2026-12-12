@@ -77,8 +77,8 @@ npm run build                        # build client
 
 ## Design
 
-The UI follows the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). Brand name: **Sanket**.
+The screens follow the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). The visual style comes from the `Yash` branch: warm paper background with a faint grid, ink-black 2px borders, hard offset shadows, Odisha ikat strip under the header. Brand name: **Sanket** (ସଂକେତ).
 
-- Font: Atkinson Hyperlegible only. Base size 18px.
-- Colour means who is talking: teal (`--signed`) = deaf user/signed, amber (`--spoken`) = hearing person/spoken, red (`--sos`) = emergency only. Everything else neutral. Tokens are in `client/src/index.css`.
+- Fonts (Google Fonts, `client/index.html`): Inter for text, Plus Jakarta Sans for headings, Instrument Serif italic for the one accent line, JetBrains Mono for sign words (glosses), Noto Sans Oriya for ସଂକେତ. Base size 18px.
+- Colour means who is talking: teal (`--signed`) = deaf user/signed, ochre (`--spoken` for text, `--spoken-fill` for fills) = hearing person/spoken, red (`--sos`) = emergency only. Terracotta is the brand accent only (logo, active tab, headline), never for meaning. Everything else neutral. Tokens are in `client/src/index.css`.
 - Accessible: large text, high contrast, 48px+ tap targets, visible focus, captions always visible, reduced motion respected.
