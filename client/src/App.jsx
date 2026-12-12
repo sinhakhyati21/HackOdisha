@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import DeafPanel from './components/DeafPanel.jsx';
+import EntranceOverlay from './components/EntranceOverlay.jsx';
 import EmergencyModal from './components/EmergencyModal.jsx';
 import GuidedTourOverlay from './components/GuidedTourOverlay.jsx';
 import HearingPanel from './components/HearingPanel.jsx';
@@ -34,6 +35,8 @@ export default function App() {
   const [apiStatus, setApiStatus] = useState('checking');
   const [emergencyOpen, setEmergencyOpen] = useState(route.query.get('sos') === '1');
   const [tourOpen, setTourOpen] = useState(false);
+  const [showEntrance, setShowEntrance] = useState(true);
+  const finishEntrance = useCallback(() => setShowEntrance(false), []);
   const [bufferState, setBufferState] = useState({ visible: true, durationMs: 1200 });
   const [savedNotice, setSavedNotice] = useState(false);
   const bufferTimerRef = useRef(null);
@@ -121,6 +124,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div>
+        <EntranceOverlay visible={showEntrance} onFinish={finishEntrance} />
         <LoadingBuffer visible={bufferState.visible} durationMs={bufferState.durationMs} />
         <Navbar
           activeTab={activeTab}

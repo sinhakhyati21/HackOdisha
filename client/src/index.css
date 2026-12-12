@@ -864,3 +864,8 @@ select {
 
 .panel-footer { flex-wrap: wrap; }
 .panel-footer .btn { white-space: nowrap; }
+
+/* Ikat strip drifts slowly (Yash branch) */
+.ikat-strip { animation: ikatSlowDrift 7s linear infinite; }
+@keyframes ikatSlowDrift { from { background-position: 0 0; } to { background-position: 48px 0; } }
+@media (prefers-reduced-motion: reduce) { .ikat-strip { animation: none; } }
