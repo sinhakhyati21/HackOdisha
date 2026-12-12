@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 
 const TARGET_DURATION_SEC = 6.5;
 
 export default function EntranceOverlay({ visible, onFinish }) {
   const videoRef = useRef(null);
-  const [needsUnmuteTap, setNeedsUnmuteTap] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -24,23 +23,20 @@ export default function EntranceOverlay({ visible, onFinish }) {
       v.playbackRate = 1.55;
     }
 
-    // Attempt unmuted playback first so entrance audio plays automatically when allowed
+    // Keep sound always on; if browser blocks unmuted autoplay, unmute on first interaction
     v.muted = false;
     v.play().catch(() => {
-      // Browser blocked unmuted autoplay -> fall back to muted autoplay + unmute button
       v.muted = true;
-      setNeedsUnmuteTap(true);
       v.play().catch(() => onFinish());
     });
   }
 
-  function handleUnmute(e) {
-    e.stopPropagation();
+  function handleOverlayClick() {
     const v = videoRef.current;
-    if (!v) return;
-    v.muted = false;
-    v.play().catch(() => {});
-    setNeedsUnmuteTap(false);
+    if (v && v.muted) {
+      v.muted = false;
+      v.play().catch(() => {});
+    }
   }
 
   return (
@@ -50,7 +46,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: 'easeOut' }}
-          onClick={needsUnmuteTap ? handleUnmute : undefined}
+          onClick={handleOverlayClick}
           style={{
             position: 'fixed',
             inset: 0,
@@ -132,7 +128,7 @@ export default function EntranceOverlay({ visible, onFinish }) {
             </span>
           </motion.div>
 
-          {/* Bottom-right controls: optional unmute + Skip */}
+          {/* Bottom-right Skip */}
           <div
             style={{
               position: 'fixed',
@@ -141,29 +137,8 @@ export default function EntranceOverlay({ visible, onFinish }) {
               zIndex: 130,
               display: 'flex',
               alignItems: 'center',
-              gap: 10,
             }}
           >
-            {needsUnmuteTap && (
-              <button
-                type="button"
-                onClick={handleUnmute}
-                className="btn"
-                style={{
-                  padding: '8px 14px',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  border: '2px solid var(--border)',
-                  boxShadow: '3px 3px 0 var(--border)',
-                  background: 'var(--spoken-tint)',
-                  borderRadius: 10,
-                  cursor: 'pointer',
-                }}
-              >
-                🔊 Sound on
-              </button>
-            )}
-
             <button
               type="button"
               onClick={(e) => {

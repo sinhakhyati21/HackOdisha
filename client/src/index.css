@@ -198,7 +198,9 @@ a { color: inherit; }
   width: 100%;
   display: block;
   mix-blend-mode: multiply;
-  filter: contrast(1.04) saturate(1.08) brightness(1.03);
+  filter: brightness(1.09) contrast(1.16) saturate(1.08);
+  -webkit-mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 74%, transparent 100%);
+  mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, #000 74%, transparent 100%);
 }
 
 /* The memorable piece: signs turning into a sentence and back */
