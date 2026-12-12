@@ -20,19 +20,29 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <a href="#/" className="brand">
-          <Logo /> Sanket
-        </a>
-        <nav className="nav" aria-label="Main">
-          {NAV.map((n) => (
-            <a key={n.path} href={`#${n.path}`} aria-current={route.path === n.path ? 'page' : undefined}>
-              {n.label}
-            </a>
-          ))}
-        </nav>
-        <a href="#/phrases?sos=1" className="btn btn-sos">
-          Emergency
-        </a>
+        <div className="topbar-inner">
+          <a href="#/" className="brand" aria-label="Sanket, home">
+            <Logo />
+            <span>
+              <span className="brand-title">
+                <span className="brand-odia" lang="or">ସଂକେତ</span>
+                <span className="brand-name">Sanket</span>
+              </span>
+              <span className="brand-sub">Live ISL ↔ speech translator</span>
+            </span>
+          </a>
+          <nav className="nav" aria-label="Main">
+            {NAV.map((n) => (
+              <a key={n.path} href={`#${n.path}`} aria-current={route.path === n.path ? 'page' : undefined}>
+                {n.label}
+              </a>
+            ))}
+          </nav>
+          <a href="#/phrases?sos=1" className="btn btn-sos">
+            Emergency
+          </a>
+        </div>
+        <div className="ikat-strip" aria-hidden="true" />
       </header>
       <main className="page">
         <Page query={route.query} />

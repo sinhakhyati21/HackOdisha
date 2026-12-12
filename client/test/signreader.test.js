@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { assignHands, POSE } from '../src/lib/landmarks.js';
 import { createSegmenter } from '../src/lib/segmenter.js';
 import { describeSign, handshape, palmDirection, location, movement, countReversals, bodyFrame } from '../src/lib/features.js';
-import { matchLocally, similarity } from '../src/lib/matcher.js';
+import { matchLocally, similarity, topCandidates } from '../src/lib/matcher.js';
 
 // ---- Synthetic signer, in pixels of a 640×480 un-mirrored image ----
 // Shoulder width 160 px. The signer's right side is the image's LEFT.
@@ -190,4 +190,98 @@ test('matchLocally picks the closest dictionary entry', () => {
   assert.equal(matchLocally('Both hands, symmetric. Right hand: fist, palm down, at stomach, moves in a circle. Left hand: fist, palm down, at stomach, moves in a circle.', dict).gloss, 'UNKNOWN');
   assert.equal(matchLocally('anything', {}).gloss, 'UNKNOWN');
   assert.equal(similarity(dict.ME[0], dict.ME[0]), 1);
+});
+
+// ---- Flowing signing (no pause between signs) ----
+
+function run(seg, steps) {
+  const events = [];
+  let t = 0;
+  for (const right of steps) {
+    const e = seg.push(frame(t, { right }));
+    t += 33;
+    if (e) events.push(e);
+  }
+  return events;
+}
+
+test('segmenter splits two signs that flow into each other (shape + place change)', () => {
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 })); // raised, still
+  // sign 1: flat hand at chest, moving down
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 + i * 10 }));
+  // flow: fist travelling up to the head, slowing as it arrives (no pause)
+  const path = [380, 320, 260, 205, 160, 125, 100, 85, 76, 72, 70];
+  for (const y of path) steps.push(hand('right', { x: 300, y }, []));
+  // sign 2: small fast taps at the head, then a real pause
+  for (let i = 0; i < 10; i++) steps.push(hand('right', { x: 300, y: 70 + (i % 2) * 30 }, []));
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 70 }, []));
+
+  const events = run(createSegmenter(), steps);
+  const ends = events.filter((e) => e.type === 'end');
+  assert.deepEqual(events.map((e) => e.type), ['start', 'end', 'end']);
+  assert.equal(ends[0].continues, true);
+  assert.equal(ends[0].reason, 'change');
+  assert.equal(ends[1].reason, 'pause');
+  assert.match(describeSign(ends[0].frames).text, /flat hand/);
+  assert.match(describeSign(ends[1].frames).text, /fist/);
+});
+
+test('segmenter keeps a repeated movement (same shape and place) as one sign', () => {
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 }, ['index']));
+  // tap down-up three times at the chest
+  for (let i = 0; i < 24; i++) steps.push(hand('right', { x: 300, y: 300 + 40 * Math.abs(Math.sin((i / 8) * Math.PI)) }, ['index']));
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 }, ['index']));
+  const events = run(createSegmenter(), steps);
+  assert.deepEqual(events.map((e) => e.type), ['start', 'end']);
+  assert.match(describeSign(events[1].frames).text, /repeated/);
+});
+
+test('topCandidates keeps only the closest glosses for the LLM prompt', () => {
+  const dict = {
+    HELLO: ['Right hand: flat hand, all fingers open, palm facing camera, at forehead, moves outward. Left hand: not visible.'],
+    ME: ['Right hand: index open, palm facing body, at chest, held still. Left hand: not visible.'],
+    YOU: ['Right hand: index open, palm facing camera, at chest, moves outward. Left hand: not visible.'],
+  };
+  const top = topCandidates('Right hand: index open, palm facing body, at chest, held still. Left hand: not visible.', dict, 2);
+  assert.deepEqual(Object.keys(top), ['ME', 'YOU']);
+  assert.deepEqual(top.ME, dict.ME);
+});
+
+// ---- RAG knowledge base ----
+
+test('knowledge base: a slightly different live sign still retrieves the right word in the top 15 sent to the LLM', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { rankGlosses } = await import('../src/lib/matcher.js');
+  const kb = JSON.parse(readFileSync(new URL('../src/data/isl-kb-notation.json', import.meta.url), 'utf8'));
+  assert.ok(Object.keys(kb).length > 500);
+  const noisy = kb.WATER[0].replace('thumb in', 'all fingers open').replace('held still', 'moves toward body');
+  const top = rankGlosses(noisy, kb).slice(0, 15).map((r) => r.gloss);
+  assert.ok(top.includes('WATER'), top.join(','));
+});
+
+// ---- Voice: WAV recording for Gnani ----
+
+test('toWav: 48 kHz float samples become a valid 16 kHz 16-bit mono WAV', async () => {
+  const { toWav } = await import('../src/lib/speech.js');
+  const tone = new Float32Array(48000).map((_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48000)); // 1 s
+  const blob = toWav([tone.subarray(0, 20000), tone.subarray(20000)], 48000, 16000);
+  const view = new DataView(await blob.arrayBuffer());
+  const tag = (at) => String.fromCharCode(...new Uint8Array(view.buffer, at, 4));
+  assert.equal(tag(0), 'RIFF');
+  assert.equal(tag(8), 'WAVE');
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint16(22, true), 1);
+  assert.equal(view.getUint32(40, true), 16000 * 2); // 1 s of 16-bit samples
+  let peak = 0;
+  for (let i = 44; i < view.byteLength; i += 2) peak = Math.max(peak, Math.abs(view.getInt16(i, true)));
+  assert.ok(peak > 15000 && peak < 16500, `peak ${peak}`); // ~0.5 of full scale survives
+});
+
+test('languageOf: Devanagari text is spoken in Hindi, everything else in Indian English', async () => {
+  const { languageOf } = await import('../src/lib/speech.js');
+  assert.equal(languageOf('मुझे बुखार है'), 'hi-IN');
+  assert.equal(languageOf('Mujhe bukhar hai'), 'en-IN');
+  assert.equal(languageOf('I have a fever.'), 'en-IN');
 });

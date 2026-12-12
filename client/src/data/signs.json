@@ -1,1 +1,26 @@
-{}
+{
+  "GOOD": [
+    "Right hand: fist, thumb out, palm facing camera, at chest, moves up. Left hand: not visible.",
+    "Right hand: fist, thumb out, palm facing camera, at chest, moves down and back. Left hand: not visible."
+  ],
+  "HELLO": [
+    "Right hand: flat hand, all fingers open, palm facing camera, at face, moves outward, repeated twice. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing camera, at face, to the side, moves outward and back. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing camera, at chin, moves up. Left hand: not visible."
+  ],
+  "ME": [
+    "Right hand: index open, palm facing camera, at chest, moves down. Left hand: not visible.",
+    "Right hand: index open, palm facing camera, at chest, moves up. Left hand: not visible.",
+    "Right hand: thumb+index open, palm facing camera, at chest, moves up. Left hand: not visible."
+  ],
+  "TWO": [
+    "Right hand: index+middle open, palm facing camera, at chest, moves up. Left hand: not visible.",
+    "Right hand: index+middle open, palm facing camera, at chest, moves outward, repeated twice. Left hand: not visible.",
+    "Right hand: thumb+index+middle open, palm facing camera, at chest, moves up. Left hand: not visible."
+  ],
+  "YES": [
+    "Right hand: fist, palm facing camera, at chest, moves down, repeated twice. Left hand: not visible.",
+    "Right hand: fist, palm facing camera, at chest, moves down and back. Left hand: not visible.",
+    "Right hand: fist, palm facing camera, at chest, moves up. Left hand: not visible."
+  ]
+}

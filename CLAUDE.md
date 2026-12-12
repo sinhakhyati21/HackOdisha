@@ -24,7 +24,7 @@ client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash rout
   src/App.jsx            shell + nav + routes
   src/api.js             all backend calls (falls back to simple rules if a route is missing)
   src/lib/router.js      tiny hash router
-  src/lib/speech.js      speak() / listen() via Web Speech API (swap to Gnani here)
+  src/lib/speech.js      speak() / listen(): Gnani via /api/speech when the server has GNANI_API_KEY, else (or on failure) the browser's Web Speech API; records 16 kHz WAV in the browser for Gnani
   src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper), Logo.jsx
   src/avatar/SignPlayer.js  Three.js scene, loads /models/ybot.glb, plays sign keyframes
   src/avatar/signs.js    sign animations ported from Sign-Kit (4 words + A–Z + rest pose)
@@ -40,14 +40,18 @@ public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
   src/lib/dictionary.js  signs.json + recordings saved in localStorage
   src/lib/useSignReader.js  hook: camera → tracker → segmenter → description → /api/sign/recognize → onSign
   src/components/RecordPanel.jsx  recording mode (#/talk?record=1, always shown in dev)
-  src/data/signs.json    sign dictionary (gloss → example descriptions), filled from recording mode
+  src/data/signs.json    team recordings (gloss → example descriptions), filled from recording mode
+  src/data/isl-kb-notation.json  RAG knowledge base: ~770 ISL signs converted from HamNoSys (text_to_isl, GPL-2.0) by server/scripts/build-isl-kb.mjs
+  src/data/isl-kb-ai.json  common words described by the LLM (npm run build:ai-kb); vocabulary.json lists them
   test/                  node:test logic tests with synthetic frames (npm test in client/)
 server/   Express 5, ES modules (port 5000)
   src/app.js             middleware + routes
   src/routes/            one file per area (sign.js, llm.js, speech.js); mount in routes/index.js
   src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
-  src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }
-  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js)
+  src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }; /api/sign/describe { glosses } → { signs }; /api/sign/warmup
+  src/routes/speech.js   /api/speech/status, /api/speech/stt (raw audio/wav body, ?lang=auto) → { text, language }, /api/speech/tts { text, lang } → audio/wav
+  src/gnani/index.js     Gnani Vachana client: Prisma v3.0 STT (English or Hindi, auto-detected), Timbre v2.5 TTS (voice Kaveri), small TTS cache
+  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js), AI sign descriptions (describe.js)
 PLAN.md   build plan
 ```
 
@@ -66,9 +70,9 @@ npm run build                        # build client
 - **Secrets:** API keys (Featherless, Gnani) live only in `server/.env`, never in `client/`. Every LLM or speech call goes through Express. Keep `server/.env.example` updated with key names (no values).
 - **Server:** ES modules, `async` route handlers, errors passed to the existing `errorHandler`. Respond with JSON `{ error }` on failure.
 - **LLM:** Featherless exposes an OpenAI-compatible API (`https://api.featherless.ai/v1/chat/completions`); called with `fetch` from Express in `server/src/featherless/`, only through `generateJson()`. Key `FEATHERLESS_API_KEY`, model from `LLM_MODEL` env var. `temperature: 0`, short prompts, JSON-only replies, parse defensively. 1–3 s latency per call is acceptable. The client falls back to simple rules when the LLM fails and shows a note.
-- **Recognition:** send the LLM only the text description of a sign, never raw coordinates or video. One request per sign, never per frame. Confidence threshold starts at 0.6; `UNKNOWN` is ignored.
+- **Recognition (RAG):** retrieve the 15 closest knowledge-base entries in the browser (`matcher.js`, weighted by handshape, location, movement, palm), then the LLM picks the word or `UNKNOWN`. Send the LLM only text descriptions, never raw coordinates or video. One request per sign, never per frame. Confidence threshold starts at 0.6; `UNKNOWN` is ignored.
 - **Feature extractor:** measure distances in shoulder widths so it works at any camera distance. The preview video is mirrored but MediaPipe points are not; handle "right hand" consistently.
-- **Sign dictionary:** `signs.json` entries come from the app's recording mode (copy the extractor's own output), 2–3 examples per sign. Don't hand-write descriptions in different wording.
+- **Sign dictionary:** entries come from the app's recording mode (copy the extractor's own output, 2–3 examples per sign) or from "Describe with AI" (`/api/sign/describe`: the LLM picks only from the extractor's fixed phrases and the server builds the text in the same format). Recordings are more accurate. Don't hand-write descriptions in different wording; if you change a phrase in `features.js`, update `featherless/describe.js` too.
 - **Glosses (ISL words):** uppercase tokens (`ME`, `FEVER`, `TWO`, `DAY`). `signs.json` keys and avatar animation names must use the same gloss strings.
 - **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically, unless "AI analyze" is on: then the LLM returns a recipe `{ both, parts: [{ hand, at, move }] }` and `composeSign()` in `moreSigns.js` builds it. The recipe vocabulary lives in both `analyze.js` and `moreSigns.js`; keep them in sync.
 - **Talk screen hook:** recognised signs go into `Talk.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Speak aloud) already works.
@@ -77,8 +81,8 @@ npm run build                        # build client
 
 ## Design
 
-The UI follows the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). Brand name: **Sanket**.
+The screens follow the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). The visual style comes from the `Yash` branch: warm paper background with a faint grid, ink-black 2px borders, hard offset shadows, Odisha ikat strip under the header. Brand name: **Sanket** (ସଂକେତ).
 
-- Font: Atkinson Hyperlegible only. Base size 18px.
-- Colour means who is talking: teal (`--signed`) = deaf user/signed, amber (`--spoken`) = hearing person/spoken, red (`--sos`) = emergency only. Everything else neutral. Tokens are in `client/src/index.css`.
+- Fonts (Google Fonts, `client/index.html`): Inter for text, Plus Jakarta Sans for headings, Instrument Serif italic for the one accent line, JetBrains Mono for sign words (glosses), Noto Sans Oriya for ସଂକେତ. Base size 18px.
+- Colour means who is talking: teal (`--signed`) = deaf user/signed, ochre (`--spoken` for text, `--spoken-fill` for fills) = hearing person/spoken, red (`--sos`) = emergency only. Terracotta is the brand accent only (logo, active tab, headline), never for meaning. Everything else neutral. Tokens are in `client/src/index.css`.
 - Accessible: large text, high contrast, 48px+ tap targets, visible focus, captions always visible, reduced motion respected.
