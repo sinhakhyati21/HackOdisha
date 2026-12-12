@@ -125,13 +125,33 @@ export function buildDescription(sign) {
  */
 export async function describeSigns(glosses) {
   const words = [...new Set(glosses.map(cleanGloss).filter(Boolean))];
+  if (!words.length) return {};
+  try {
+    return await describeBatch(words);
+  } catch (e) {
+    if (e.status === 503) throw e; // no key: nothing to retry
+    // A bad reply (often broken JSON) would lose the whole batch. Temperature 0 repeats the same
+    // reply, so retry in halves instead; a single word that still fails is skipped.
+    if (words.length === 1) {
+      console.warn(`Describe with AI skipped ${words[0]}: ${e.message}`);
+      return {};
+    }
+    const mid = Math.ceil(words.length / 2);
+    const [a, b] = await Promise.all([describeSigns(words.slice(0, mid)), describeSigns(words.slice(mid))]);
+    return { ...a, ...b };
+  }
+}
+
+async function describeBatch(words) {
   const lines = words.map((g) => (HINTS[g] ? `${g} (HOW THE APP SIGNS IT: ${HINTS[g]})` : g));
   const out = await generateJson({
     system: SYSTEM,
     prompt: `Words:\n${lines.join('\n')}`,
     maxTokens: 140 * words.length + 50,
+    retries429: 1,
   });
-  const signs = out?.signs && typeof out.signs === 'object' ? out.signs : {};
+  // Words the model put next to "signs" instead of inside it still count.
+  const signs = { ...out, ...(out?.signs && typeof out.signs === 'object' ? out.signs : {}) };
   const result = {};
   for (const g of words) {
     const text = buildDescription(signs[g] || signs[g.toLowerCase()]);

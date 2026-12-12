@@ -103,7 +103,7 @@ export default function Sign({ query }) {
           <p className="page-lede">The sentence is rearranged into ISL word order, then signed one word at a time. Words without a sign are fingerspelled.</p>
         </div>
 
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); show(); }}>
+        <form className="stack" data-tour="text-to-sign" onSubmit={(e) => { e.preventDefault(); show(); }}>
           <div className="field">
             <label htmlFor="msg">Your message</label>
             <textarea id="msg" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Please wait here for ten minutes." />

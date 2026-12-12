@@ -76,23 +76,47 @@ async function callOnce({ system, prompt, maxTokens = 300, timeoutMs = TIMEOUT_M
   return parseJson(data?.choices?.[0]?.message?.content || '');
 }
 
-// Defensive parse: strips code fences, falls back to the first {...} block.
-function parseJson(text) {
+// Defensive parse: strips code fences, falls back to the first {...} block, then repairs
+// unbalanced braces (the 7B model sometimes closes an object too early or too late).
+export function parseJson(text) {
   const clean = text.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
-  try {
-    return JSON.parse(clean);
-  } catch {
-    const match = clean.match(/\{[\s\S]*\}/);
-    if (match) {
-      try {
-        return JSON.parse(match[0]);
-      } catch {
-        /* fall through */
-      }
+  const block = clean.match(/\{[\s\S]*\}/)?.[0];
+  for (const candidate of [clean, block, block && repairBraces(block)]) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      /* try the next one */
     }
-    const err = httpError(502, 'The LLM did not return valid JSON');
-    err.badJson = true;
-    console.warn('LLM reply was not JSON:', text.slice(0, 300));
-    throw err;
   }
+  const err = httpError(502, 'The LLM did not return valid JSON');
+  err.badJson = true;
+  console.warn('LLM reply was not JSON:', text.slice(0, 300));
+  throw err;
+}
+
+// Drops a "}" or "]" that closes nothing (outside strings) and adds the ones still missing at the end.
+// {"signs": {"A": {...}}, "B": {...}}}  ->  {"signs": {"A": {...}}, "B": {...}}
+export function repairBraces(text) {
+  const stack = [];
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']');
+    else if (ch === '}' || ch === ']') {
+      if (stack.at(-1) !== ch) continue; // closes nothing: drop it
+      stack.pop();
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*$/, '') + stack.reverse().join('');
 }

@@ -43,7 +43,7 @@ export default function Phrases({ query }) {
             ))}
           </div>
         </div>
-        <div className="phrase-grid">
+        <div className="phrase-grid" data-tour="phrases">
           {PLACES[place].map((t) => (
             <button key={t} className="phrase" onClick={() => show(t)}>
               {t}

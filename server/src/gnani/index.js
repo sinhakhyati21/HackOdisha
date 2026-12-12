@@ -11,15 +11,22 @@ const MAX_TTS_TEXT = 500;
 // Languages Gnani understands. STT can take a list of up to 4 and works out which one was spoken.
 const LANGS = ['en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'pa-IN', 'ta-IN', 'te-IN'];
 const TTS_LANGS = new Set([...LANGS, 'hi-en']);
-// A Timbre v2.5 voice for each language we speak in (override with GNANI_TTS_VOICE).
+// Default Timbre v2.5 voice for each language we speak in. Override per language in server/.env
+// with GNANI_VOICE_EN, GNANI_VOICE_HI and GNANI_VOICE_HINGLISH.
 const VOICES = { 'en-IN': 'Kaveri', 'hi-IN': 'Nalini', 'hi-en': 'Poorvi' };
+const VOICE_ENV = { 'en-IN': 'GNANI_VOICE_EN', 'hi-IN': 'GNANI_VOICE_HI', 'hi-en': 'GNANI_VOICE_HINGLISH' };
 
 export const config = () => ({
   key: process.env.GNANI_API_KEY,
   // What the hearing person may speak. Default: English or Hindi, detected automatically.
   sttLanguages: process.env.GNANI_STT_LANGUAGES || 'en-IN,hi-IN',
-  voice: process.env.GNANI_TTS_VOICE || '',
 });
+
+/** The voice for a language: its .env setting if there is one, else our default. */
+export function voiceFor(language) {
+  const custom = process.env[VOICE_ENV[language]]?.trim();
+  return custom || VOICES[language] || VOICES['en-IN'];
+}
 
 export const isConfigured = () => Boolean(config().key);
 
@@ -111,7 +118,7 @@ export async function textToSpeech(text, lang = 'en-IN') {
   if (!clean) throw httpError(400, 'text is required');
   if (clean.length > MAX_TTS_TEXT) throw httpError(400, `text is too long (max ${MAX_TTS_TEXT} characters)`);
   const language = TTS_LANGS.has(lang) ? lang : 'en-IN';
-  const voice = config().voice || VOICES[language] || VOICES['en-IN'];
+  const voice = voiceFor(language);
 
   const cacheKey = JSON.stringify([clean, language, voice]);
   if (cache.has(cacheKey)) return cache.get(cacheKey);

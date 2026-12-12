@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Camera from '../components/Camera.jsx';
+import Avatar from '../components/Avatar.jsx';
+import { signUnits } from '../avatar/SignPlayer.js';
 import RecordPanel from '../components/RecordPanel.jsx';
 import { api } from '../api.js';
 import { useSignReader } from '../lib/useSignReader.js';
@@ -7,7 +9,6 @@ import { loadDictionary, addAiSigns, needsAiVocabulary, markAiVocabularyDone, ai
 import { WORDS } from '../avatar/signs.js';
 import '../avatar/moreSigns.js'; // adds its words to WORDS
 import { speak, listen, canListen } from '../lib/speech.js';
-import { go } from '../lib/router.js';
 
 const STORE = 'sanket.chat';
 const PAUSE_MS = 1500; // hands down this long -> turn words into a sentence
@@ -55,6 +56,16 @@ export default function Talk({ query = new URLSearchParams() }) {
   const stopRef = useRef(null);
 
   const [messages, setMessages] = useState(() => JSON.parse(localStorage.getItem(STORE) || '[]'));
+
+  // The hearing person's latest reply, signed by the avatar on this screen (Yash branch layout).
+  const [reply, setReply] = useState({ text: '', glosses: [], runId: 0 });
+  const [signingUnit, setSigningUnit] = useState(-1); // which word the avatar is signing now
+  const units = useMemo(() => signUnits(reply.glosses), [reply.glosses]);
+
+  async function signReply(t) {
+    const res = await api.textToGloss(t, Object.keys(WORDS));
+    setReply((r) => ({ text: t, glosses: res.glosses || [], runId: r.runId + 1 }));
+  }
 
   useEffect(() => {
     localStorage.setItem(STORE, JSON.stringify(messages));
@@ -152,18 +163,25 @@ export default function Talk({ query = new URLSearchParams() }) {
   }, [words.length]);
 
   function confirmSigned(finalText = sentence) {
-    if (!finalText) return;
-    speak(finalText);
-    add('signed', finalText);
+    const clean = finalText.trim();
+    if (!clean) return;
+    speak(clean);
+    add('signed', clean);
     setWords([]);
-    setSentence('');
+    if (finalText === sentence) setSentence(''); // keep anything typed meanwhile
     setAlternatives([]);
+  }
+
+  // A reply from the hearing person: add it to the conversation and sign it on the avatar.
+  function addSpoken(t) {
+    add('spoken', t);
+    signReply(t);
   }
 
   function sendSpoken(e) {
     e?.preventDefault();
     if (!text.trim()) return;
-    add('spoken', text.trim());
+    addSpoken(text.trim());
     setText('');
   }
 
@@ -174,7 +192,7 @@ export default function Talk({ query = new URLSearchParams() }) {
     stopRef.current = listen({
       onResult: (t, isFinal) => {
         if (isFinal) {
-          add('spoken', t);
+          addSpoken(t);
           setText('');
         } else setText(t);
       },
@@ -216,7 +234,7 @@ export default function Talk({ query = new URLSearchParams() }) {
           </div>
         </div>
 
-        <Camera on={cameraOn} onToggle={setCameraOn} videoRef={videoRef} canvasRef={canvasRef} status={reader.status} />
+        <Camera on={cameraOn} onToggle={setCameraOn} videoRef={videoRef} canvasRef={canvasRef} status={reader.status} tour="camera" />
 
         {reader.error && <p className="hint camera-note" role="alert" style={{ color: 'var(--sos)' }}>{reader.error}</p>}
         {aiNote && !recording && <p className="hint camera-note">{aiNote}</p>}
@@ -228,7 +246,7 @@ export default function Talk({ query = new URLSearchParams() }) {
           <RecordPanel sample={sample} onDiscard={() => setSample(null)} dictionary={dictionary} onChange={setDictionary} />
         )}
 
-        <div className="live" hidden={recording}>
+        <div className="live" hidden={recording} data-tour="sentence">
           <div className="live-words" aria-live="polite">
             {/* Chips appear as soon as a sign ends; "…" or a greyed guess is updated when the LLM answers. */}
             {words.map((w, i) => (
@@ -245,7 +263,18 @@ export default function Talk({ query = new URLSearchParams() }) {
             {!words.length && <span className="hint">Recognised signs appear here as words.</span>}
           </div>
 
-          {sentence && <p className="live-sentence">{sentence}</p>}
+          {/* Editable: fix the AI's sentence, or type your own, before it is spoken (Yash branch). */}
+          <div className="sentence-edit">
+            <label htmlFor="sentence">Sentence to speak</label>
+            <input
+              id="sentence"
+              className="input"
+              value={sentence}
+              onChange={(e) => setSentence(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && confirmSigned()}
+              placeholder="Your sentence appears here. Edit or type."
+            />
+          </div>
           {retry && !words.length && (
             <p className="live-retry" role="alert">{retry}</p>
           )}
@@ -267,18 +296,16 @@ export default function Talk({ query = new URLSearchParams() }) {
                   Add test sign
                 </button>
               )}
-              {words.length > 0 && (
+              {(words.length > 0 || sentence) && (
                 <button className="btn btn-ghost" onClick={() => { setWords([]); setSentence(''); }}>Clear</button>
               )}
               <label className="auto-speak">
                 <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
                 Speak automatically
               </label>
-              {!autoSpeak && (
-                <button className="btn btn-signed" disabled={!sentence} onClick={() => confirmSigned()}>
-                  Speak aloud
-                </button>
-              )}
+              <button className="btn btn-signed" disabled={!sentence.trim()} onClick={() => confirmSigned()}>
+                Speak aloud
+              </button>
             </div>
           </div>
         </div>
@@ -294,6 +321,32 @@ export default function Talk({ query = new URLSearchParams() }) {
           </div>
         </div>
 
+        <div className="talk-avatar" data-tour="avatar">
+          <Avatar glosses={reply.glosses} runId={reply.runId} caption={false} onSign={(s) => setSigningUnit(s ? s.unit : -1)} />
+          <div className="reply-caption" aria-live="polite">
+            {reply.text ? (
+              <>
+                <p className="reply-text">
+                  <strong>Hearing person:</strong> “{reply.text}”
+                </p>
+                <div className="reply-glosses">
+                  <span className="reply-label">Avatar signing:</span>
+                  {units.map((g, i) => (
+                    <span key={`${g}-${i}`} className={`gloss spoken ${i === signingUnit ? 'now' : ''}`} aria-current={i === signingUnit || undefined}>
+                      {g.replace(/_/g, ' ')}
+                    </span>
+                  ))}
+                  <button className="msg-action" onClick={() => setReply((r) => ({ ...r, runId: r.runId + 1 }))}>
+                    Replay
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="reply-text hint">The hearing person's replies are signed here.</p>
+            )}
+          </div>
+        </div>
+
         <div className="thread" ref={threadRef}>
           {messages.length === 0 && (
             <p className="thread-empty">Sign on the left, or type and speak below. Both sides of the conversation show up here.</p>
@@ -303,8 +356,8 @@ export default function Talk({ query = new URLSearchParams() }) {
               <span className="by">{m.who === 'signed' ? 'Signed by you' : 'Spoken by them'}</span>
               <div className="bubble">{m.text}</div>
               {m.who === 'spoken' && (
-                <button className="msg-action" onClick={() => go(`/sign?text=${encodeURIComponent(m.text)}`)}>
-                  Watch in ISL
+                <button className="msg-action" onClick={() => signReply(m.text)}>
+                  Sign again
                 </button>
               )}
             </div>

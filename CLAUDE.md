@@ -25,12 +25,13 @@ client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash rout
   src/api.js             all backend calls (falls back to simple rules if a route is missing)
   src/lib/router.js      tiny hash router
   src/lib/speech.js      speak() / listen(): Gnani via /api/speech when the server has GNANI_API_KEY, else (or on failure) the browser's Web Speech API; records 16 kHz WAV in the browser for Gnani
-  src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper), Logo.jsx
+  src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper; onSign reports the sign being played), Logo.jsx (rolling hand-sign logo),
+                         LoadingScreen.jsx (rolling-sign loading card on load / page switch), Tour.jsx (guided spotlight tour), HandSigns.jsx (logo icons)
   src/avatar/SignPlayer.js  Three.js scene, loads /models/ybot.glb, plays sign keyframes
   src/avatar/signs.js    sign animations ported from Sign-Kit (4 words + A–Z + rest pose)
   src/avatar/moreSigns.js  20 more word signs built from hand shapes + positions, and gloss aliases (I→ME)
 public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
-  src/pages/             Home, Talk, Sign, Phrases
+  src/pages/             Home, Talk (camera + avatar signing the hearing person's reply + editable sentence), Sign, Phrases, How (how it works + live status)
   src/data/phrases.js    emergency + place phrases
   src/lib/tracker.js     MediaPipe HandLandmarker + PoseLandmarker lite (lazy-loaded), point overlay
   src/lib/landmarks.js   MediaPipe point numbers + right/left hand assignment (pose wrists)
@@ -50,7 +51,7 @@ server/   Express 5, ES modules (port 5000)
   src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
   src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }; /api/sign/describe { glosses } → { signs }; /api/sign/warmup
   src/routes/speech.js   /api/speech/status, /api/speech/stt (raw audio/wav body, ?lang=auto) → { text, language }, /api/speech/tts { text, lang } → audio/wav
-  src/gnani/index.js     Gnani Vachana client: Prisma v3.0 STT (English or Hindi, auto-detected), Timbre v2.5 TTS (voice Kaveri), small TTS cache
+  src/gnani/index.js     Gnani Vachana client: Prisma v3.0 STT (English or Hindi, auto-detected), Timbre v2.5 TTS (Kaveri for English, Nalini for Hindi; override with GNANI_VOICE_EN / GNANI_VOICE_HI / GNANI_VOICE_HINGLISH), small TTS cache
   src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js), AI sign descriptions (describe.js)
 PLAN.md   build plan
 ```

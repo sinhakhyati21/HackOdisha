@@ -1,13 +1,33 @@
-// Open-palm hand sign in a terracotta tile (icon from the Yash branch's HandSignIcons.jsx).
+import { useEffect, useState } from 'react';
+import { HAND_SIGNS } from './HandSigns.jsx';
+
+// Terracotta tile whose hand sign rolls through palm → peace → I-love-you → OK and back,
+// once on load and then every 10 seconds (Yash branch). Still for people who prefer reduced motion.
 export default function Logo() {
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    let steps = [];
+    const roll = () => {
+      steps.forEach(clearTimeout);
+      steps = [1, 2, 3, 0].map((i, n) => setTimeout(() => setIdx(i), (n + 1) * 420));
+    };
+    const first = setTimeout(roll, 250);
+    const loop = setInterval(roll, 10000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(loop);
+      steps.forEach(clearTimeout);
+    };
+  }, []);
+
+  const { id, Icon } = HAND_SIGNS[idx];
   return (
     <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M18 11V6a2 2 0 0 0-4 0v4" />
-        <path d="M14 10V4a2 2 0 0 0-4 0v6" />
-        <path d="M10 10.5V5a2 2 0 0 0-4 0v9" />
-        <path d="M6 14v-1a2 2 0 0 0-4 0v2a8 8 0 0 0 8 8h2a6 6 0 0 0 6-6v-6a2 2 0 0 0-4 0" />
-      </svg>
+      <span key={id} className="sign-roll">
+        <Icon size={24} />
+      </span>
     </span>
   );
 }
