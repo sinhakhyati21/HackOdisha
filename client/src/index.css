@@ -148,6 +148,7 @@ a { color: inherit; }
 
 .camera { position: relative; flex: 1; min-height: 240px; margin: 1rem; border-radius: 14px; overflow: hidden; background: #1c2635; }
 .camera video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); pointer-events: none; }
 .camera-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 1rem; padding: 1.5rem; text-align: center; color: #c9d1dc; }
 .camera-empty p { max-width: 30ch; }
 .camera-status {
@@ -248,3 +249,18 @@ a { color: inherit; }
   .topbar .btn-sos { margin-left: auto; }
   .msg { max-width: 92%; }
 }
+
+/* Sign reader: notes under the camera + recording mode */
+.camera-note { margin: -0.5rem 1.25rem 0.75rem; }
+.record { margin: 0 1.25rem 1.25rem; padding: 1rem; border: 1px dashed var(--signed); border-radius: 14px; display: grid; gap: 0.75rem; }
+.record-head { display: grid; gap: 0.2rem; }
+.record-gloss { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.record-sample { min-height: 3rem; padding: 0.75rem; border-radius: 10px; background: var(--signed-tint); font-size: 0.95rem; line-height: 1.4; }
+.record-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.record-list > div { display: contents; }
+.record-list .gloss { border: 0; cursor: pointer; font: inherit; }
+.record-examples { flex-basis: 100%; margin: 0.25rem 0 0.5rem 1.25rem; display: grid; gap: 0.4rem; font-size: 0.85rem; }
+.side-head { flex-wrap: wrap; }
+.side-head .who h2 { white-space: nowrap; }
+.record { flex-shrink: 0; }
+.side[aria-label='Signer'] { overflow-y: auto; } /* recording mode adds content below the camera */

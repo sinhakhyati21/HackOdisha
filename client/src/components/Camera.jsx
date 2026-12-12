@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Webcam preview. `videoRef` is passed up so MediaPipe can read frames later.
-export default function Camera({ on, onToggle, videoRef, status }) {
+// Webcam preview. `videoRef` is passed up so MediaPipe can read frames; `canvasRef` (optional)
+// is an overlay where the tracked hand points are drawn. Both are mirrored by CSS only.
+export default function Camera({ on, onToggle, videoRef, canvasRef, status }) {
   const localRef = useRef(null);
   const ref = videoRef || localRef;
   const [error, setError] = useState('');
@@ -28,7 +29,8 @@ export default function Camera({ on, onToggle, videoRef, status }) {
       {on ? (
         <>
           <video ref={ref} autoPlay playsInline muted />
-          <span className="camera-status">{status}</span>
+          {canvasRef && <canvas ref={canvasRef} className="camera-overlay" aria-hidden="true" />}
+          {status && <span className="camera-status">{status}</span>}
         </>
       ) : (
         <div className="camera-empty">

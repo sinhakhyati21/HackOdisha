@@ -1,4 +1,5 @@
 // Thin fetch wrapper. In dev, Vite proxies /api to the Node server.
+import { matchLocally } from './lib/matcher.js';
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
 async function request(path, options = {}) {
@@ -28,6 +29,16 @@ export const api = {
     } catch (e) {
       const s = glosses.join(' ').toLowerCase().replace(/_/g, ' ');
       return { sentence: s.charAt(0).toUpperCase() + s.slice(1) + '.', alternatives: [], source: 'fallback', error: e.message };
+    }
+  },
+
+  // One sign's text description -> { gloss, confidence, alternatives } (Featherless LLM matches it
+  // against the dictionary). Falls back to the in-browser nearest match if the server or LLM fails.
+  async recognizeSign(description, dictionary) {
+    try {
+      return { ...(await post('/sign/recognize', { description, dictionary })), source: 'llm' };
+    } catch (e) {
+      return { ...matchLocally(description, dictionary), source: 'fallback', error: e.message };
     }
   },
 

@@ -125,7 +125,7 @@ No Python service is needed.
 
 | Method | Path | Body → Response |
 |---|---|---|
-| POST | `/api/sign/recognize` | `{ description }` → `{ gloss, confidence, alternatives }` |
+| POST | `/api/sign/recognize` | `{ description, dictionary }` → `{ gloss, confidence, alternatives }` (the client sends `signs.json` + its local recordings) |
 | POST | `/api/llm/gloss-to-text` | `{ glosses: string[] }` → `{ sentence, alternatives: string[] }` |
 | POST | `/api/llm/text-to-gloss` | `{ text, lang }` → `{ glosses: string[] }` |
 | POST | `/api/speech/tts` | `{ text, lang }` → audio (Gnani) |
@@ -166,7 +166,7 @@ LLM endpoint: `https://api.featherless.ai/v1/chat/completions`, `temperature: 0`
 | Screen | Route | Priority | Status |
 |---|---|---|---|
 | Home / landing | `#/` | Should | Done |
-| Live conversation | `#/talk` | **Must** | UI done: webcam preview, word chips, "Did you mean", Speak aloud, typed/spoken replies, Watch in ISL, Save chat. Needs real recognition (`onSign`) |
+| Live conversation | `#/talk` | **Must** | Done: webcam preview with MediaPipe point overlay, segmenter + feature extractor, `/api/sign/recognize` (LLM) with in-browser fallback, word chips, "Did you mean", Speak aloud, typed/spoken replies, Watch in ISL, Save chat. Recording mode (`#/talk?record=1`) builds `signs.json`, which is still empty: record the demo signs |
 | Text to sign (avatar) | `#/sign` | **Must** | 3D avatar done (Sign-Kit ybot + its animations). Has a "Try a sign" panel. 24 word signs: 4 from Sign-Kit (HOME, PERSON, TIME, YOU) + 20 in `avatar/moreSigns.js` (ME, HELLO, THANK_YOU, PLEASE, SORRY, YES, NO, HELP, WATER, EAT, CALL, DEAF, WRITE, WHERE, GOOD, STOP, PAIN, COME, DOCTOR, FEVER) with aliases (I→ME, PHONE→CALL…), plus A–Z fingerspelling |
 | Phrases + Emergency | `#/phrases` | Should | Done |
 

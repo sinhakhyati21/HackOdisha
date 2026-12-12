@@ -32,15 +32,22 @@ client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash rout
 public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
   src/pages/             Home, Talk, Sign, Phrases
   src/data/phrases.js    emergency + place phrases
-  (planned) src/lib/tracker.js    MediaPipe setup
-  (planned) src/lib/segmenter.js  sign start/end detection
-  (planned) src/lib/features.js   points → text description
-  (planned) src/data/signs.json   sign dictionary (gloss → example descriptions)
+  src/lib/tracker.js     MediaPipe HandLandmarker + PoseLandmarker lite (lazy-loaded), point overlay
+  src/lib/landmarks.js   MediaPipe point numbers + right/left hand assignment (pose wrists)
+  src/lib/segmenter.js   sign start/end detection (speeds in shoulder widths per second)
+  src/lib/features.js    points → text description
+  src/lib/matcher.js     in-browser backup recogniser (phrase overlap with signs.json)
+  src/lib/dictionary.js  signs.json + recordings saved in localStorage
+  src/lib/useSignReader.js  hook: camera → tracker → segmenter → description → /api/sign/recognize → onSign
+  src/components/RecordPanel.jsx  recording mode (#/talk?record=1, always shown in dev)
+  src/data/signs.json    sign dictionary (gloss → example descriptions), filled from recording mode
+  test/                  node:test logic tests with synthetic frames (npm test in client/)
 server/   Express 5, ES modules (port 5000)
   src/app.js             middleware + routes
   src/routes/            one file per area (sign.js, llm.js, speech.js); mount in routes/index.js
   src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
-  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js)
+  src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }
+  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js)
 PLAN.md   build plan
 ```
 

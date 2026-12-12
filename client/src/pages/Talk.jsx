@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import Camera from '../components/Camera.jsx';
+import RecordPanel from '../components/RecordPanel.jsx';
 import { api } from '../api.js';
+import { useSignReader } from '../lib/useSignReader.js';
+import { loadDictionary } from '../lib/dictionary.js';
 import { speak, listen, canListen } from '../lib/speech.js';
 import { go } from '../lib/router.js';
 
 const STORE = 'sanket.chat';
 const PAUSE_MS = 1500; // hands down this long -> turn words into a sentence
 
-// Dev-only stand-in for the recogniser until ml/ is connected.
+// Dev-only test button, for working on the screen without a camera.
 const DEMO_SIGNS = [
   { word: 'HELLO', confidence: 0.93 },
   { word: 'ME', confidence: 0.88 },
   { word: 'FEVER', confidence: 0.71 },
 ];
 
-export default function Talk() {
+export default function Talk({ query = new URLSearchParams() }) {
   const videoRef = useRef(null);
+  const canvasRef = useRef(null);
   const threadRef = useRef(null);
   const [cameraOn, setCameraOn] = useState(false);
 
@@ -41,6 +45,25 @@ export default function Talk() {
   function onSign(sign) {
     setWords((w) => [...w, sign]);
   }
+
+  // Live recognition: MediaPipe → segmenter → description → LLM match (lib/useSignReader.js).
+  // Recording mode (#/talk?record=1, always offered in dev) builds the sign dictionary instead.
+  const canRecord = import.meta.env.DEV || query.get('record') === '1';
+  const [recording, setRecording] = useState(query.get('record') === '1');
+  const [sample, setSample] = useState(null);
+  const [dictionary, setDictionary] = useState(loadDictionary);
+  const dictRef = useRef(dictionary);
+  dictRef.current = dictionary;
+  const reader = useSignReader({
+    videoRef,
+    canvasRef,
+    enabled: cameraOn,
+    mode: recording ? 'record' : 'recognize',
+    getDictionary: () => dictRef.current,
+    onSign,
+    onSample: setSample,
+  });
+  const noSigns = Object.keys(dictionary).length === 0;
 
   // After a pause in signing, ask the LLM for a sentence.
   useEffect(() => {
@@ -107,14 +130,35 @@ export default function Talk() {
       <section className="panel side" aria-label="Signer">
         <div className="side-head">
           <div className="who signed"><h2>You are signing</h2></div>
-          {cameraOn && (
-            <button className="btn btn-ghost" onClick={() => setCameraOn(false)}>Turn off camera</button>
-          )}
+          <div className="row">
+            {canRecord && (
+              <button className="btn btn-ghost" aria-pressed={recording} onClick={() => setRecording((r) => !r)}>
+                {recording ? 'Stop recording' : 'Record signs'}
+              </button>
+            )}
+            {cameraOn && (
+              <button className="btn btn-ghost" onClick={() => setCameraOn(false)}>Turn off camera</button>
+            )}
+          </div>
         </div>
 
-        <Camera on={cameraOn} onToggle={setCameraOn} videoRef={videoRef} status="Watching for signs" />
+        <Camera on={cameraOn} onToggle={setCameraOn} videoRef={videoRef} canvasRef={canvasRef} status={reader.status} />
 
-        <div className="live">
+        {reader.error && <p className="hint camera-note" role="alert" style={{ color: 'var(--sos)' }}>{reader.error}</p>}
+        {cameraOn && !recording && noSigns && (
+          <p className="hint camera-note">
+            No signs in the dictionary yet. {canRecord ? 'Use "Record signs" to add some.' : 'Open #/talk?record=1 to record some.'}
+          </p>
+        )}
+        {canRecord && !recording && reader.description && (
+          <p className="hint camera-note">Last sign: {reader.description}</p>
+        )}
+
+        {recording && (
+          <RecordPanel sample={sample} onDiscard={() => setSample(null)} dictionary={dictionary} onChange={setDictionary} />
+        )}
+
+        <div className="live" hidden={recording}>
           <div className="live-words" aria-live="polite">
             {words.length ? (
               words.map((w, i) => <span key={i} className={w.confidence < 0.6 ? 'gloss pending' : 'gloss'}>{w.word}</span>)
