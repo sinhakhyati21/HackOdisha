@@ -186,6 +186,21 @@ a { color: inherit; }
 .hero p { margin-top: 1.25rem; max-width: 34ch; color: var(--ink-2); font-size: 1.1rem; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-top: 2rem; }
 
+/* Seamless hero video blended into the warm paper grid */
+.hero-video-wrap {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: transparent;
+}
+.hero-video-wrap video {
+  width: 100%;
+  display: block;
+  mix-blend-mode: multiply;
+  filter: contrast(1.04) saturate(1.08) brightness(1.03);
+}
+
 /* The memorable piece: signs turning into a sentence and back */
 .exchange { padding: 1.5rem; display: grid; gap: 1rem; border-top: 6px solid var(--signed); }
 .exchange hr { border: 0; border-top: 2px dashed var(--line); margin: 0.25rem 0; }

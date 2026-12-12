@@ -17,23 +17,15 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="panel exchange" aria-label="Example of a conversation">
-          <div className="who signed"><h2>Signed by you</h2></div>
-          <div className="glosses">
-            <span className="gloss">HELLO</span>
-            <span className="gloss">ME</span>
-            <span className="gloss">FEVER</span>
-          </div>
-          <p className="live-sentence">“Hello, I have a fever.”</p>
-          <hr />
-          <div className="who spoken"><h2>Spoken by the receptionist</h2></div>
-          <p className="live-sentence">“Since when do you have it?”</p>
-          <div className="glosses">
-            <span className="gloss spoken">YOU</span>
-            <span className="gloss spoken">FEVER</span>
-            <span className="gloss spoken">WHEN</span>
-            <span className="gloss spoken">START</span>
-          </div>
+        <div className="hero-video-wrap" aria-label="Sanket ISL fingerspelling animation">
+          <video
+            src="/hero-sign.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+          />
         </div>
       </section>
 
