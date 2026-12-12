@@ -5,7 +5,9 @@
     "install:all": "npm install --prefix server && npm install --prefix client",
     "dev": "concurrently -n server,client -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
     "build": "npm run build --prefix client",
-    "start": "npm start --prefix server"
+    "start": "npm start --prefix server",
+    "build:kb": "node server/scripts/build-isl-kb.mjs",
+    "build:ai-kb": "node --env-file=server/.env server/scripts/build-ai-kb.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
