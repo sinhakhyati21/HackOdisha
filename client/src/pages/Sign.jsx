@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react';
+import Avatar from '../components/Avatar.jsx';
+import { api } from '../api.js';
+import { listen, canListen } from '../lib/speech.js';
+
+const STORE = 'sanket.recent';
+
+export default function Sign({ query }) {
+  const [text, setText] = useState(query.get('text') || '');
+  const [glosses, setGlosses] = useState([]);
+  const [runId, setRunId] = useState(0);
+  const [slow, setSlow] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [recent, setRecent] = useState(() => JSON.parse(localStorage.getItem(STORE) || '[]'));
+  const stopRef = useRef(null);
+
+  async function show(value = text) {
+    const clean = value.trim();
+    if (!clean) return;
+    const res = await api.textToGloss(clean);
+    setGlosses(res.glosses);
+    setRunId((n) => n + 1);
+    const next = [clean, ...recent.filter((r) => r !== clean)].slice(0, 5);
+    setRecent(next);
+    localStorage.setItem(STORE, JSON.stringify(next));
+  }
+
+  // Opened from "Watch in ISL": play straight away.
+  useEffect(() => {
+    if (query.get('text')) show(query.get('text'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function toggleMic() {
+    if (listening) return stopRef.current?.();
+    setNotice('');
+    setListening(true);
+    stopRef.current = listen({
+      onResult: (t, isFinal) => {
+        setText(t);
+        if (isFinal) show(t);
+      },
+      onEnd: () => setListening(false),
+      onError: (msg) => {
+        setNotice(msg);
+        setListening(false);
+      },
+    });
+  }
+
+  return (
+    <div className="two-col">
+      <div className="stack">
+        <div>
+          <h1 className="page-title">Say or type it. See it in sign.</h1>
+          <p className="page-lede">The sentence is rearranged into ISL word order, then signed one word at a time. Words without a sign are fingerspelled.</p>
+        </div>
+
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); show(); }}>
+          <div className="field">
+            <label htmlFor="msg">Your message</label>
+            <textarea id="msg" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Please wait here for ten minutes." />
+          </div>
+          {notice && <p className="hint" style={{ color: 'var(--sos)' }}>{notice}</p>}
+          <div className="row">
+            <button type="submit" className="btn btn-signed btn-lg" disabled={!text.trim()}>Show in ISL</button>
+            {canListen && (
+              <button type="button" className={`btn btn-spoken btn-lg ${listening ? 'listening' : ''}`} onClick={toggleMic}>
+                <span className="dot" /> {listening ? 'Stop' : 'Use microphone'}
+              </button>
+            )}
+          </div>
+        </form>
+
+        {recent.length > 0 && (
+          <div className="recent">
+            <h2>Recent</h2>
+            {recent.map((r) => (
+              <button key={r} onClick={() => { setText(r); show(r); }}>{r}</button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="panel stage">
+        <Avatar glosses={glosses} runId={runId} speed={slow ? 0.6 : 1} />
+        <div className="stage-bar">
+          <div className="glosses">
+            {glosses.length ? glosses.map((g, i) => <span key={i} className="gloss">{g}</span>) : <span className="hint">Signs will be listed here.</span>}
+          </div>
+          <div className="row">
+            <button className="btn" disabled={!glosses.length} onClick={() => setRunId((n) => n + 1)}>Replay</button>
+            <button className="btn" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>{slow ? 'Normal speed' : 'Slower'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
