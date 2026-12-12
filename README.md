@@ -51,7 +51,8 @@ The Live conversation screen tracks hands and body with MediaPipe in the browser
 into single signs, describes each sign in words and asks the LLM which dictionary word it is
 (PLAN.md §2). Use Chrome or Edge on `localhost` or HTTPS.
 
-1. **Fill the dictionary.** Open `#/talk?record=1` (the "Record signs" button is always there in
+0. **No setup needed.** Recognition uses a built-in knowledge base of ~770 ISL signs, and the first time the camera is used the AI describes ~140 more common words in the background (about a minute). To skip that on every new browser, run `npm run build:ai-kb` once and commit `client/src/data/isl-kb-ai.json`.
+1. **Optional: record signs for accuracy.** Open `#/talk?record=1` (the "Record signs" button is always there in
    dev), turn on the camera, type a sign word (same name as the avatar animation, e.g. `HELLO`),
    do the sign, pause, check the description and press **Save**. Record each sign 2–3 times, by
    different people. Recordings are kept in this browser.
@@ -65,6 +66,7 @@ Logic tests (segmenter, feature extractor, matcher): `npm test --prefix client`.
 
 ## Credits
 
+- ISL sign knowledge base (`client/src/data/isl-kb-notation.json`) is converted from the HamNoSys/SiGML sign files of [text_to_isl](https://github.com/shoebham/text_to_isl), licensed **GPL-2.0**. Shipping this file means the project must stay GPL-compatible. The signs have not been checked by an ISL signer, and the conversion to our phrases is approximate. Rebuild it with `npm run build:kb -- <path to text_to_isl/static/SignFiles>`.
 - Hand and body tracking: [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (`@mediapipe/tasks-vision`, Apache 2.0) with Google's Hand Landmarker and Pose Landmarker (lite) models.
 
 - 3D avatar model (`client/public/models/ybot.glb`) and sign animations (`client/src/avatar/signs.js`) are taken from [Sign-Kit: An Avatar-based ISL Toolkit](https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit). That repository does not state a license; get the authors' permission before any public or commercial use. The character itself is a Mixamo (Adobe) model.

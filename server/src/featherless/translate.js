@@ -38,20 +38,31 @@ export async function textToGloss(text, known = []) {
 
 const GLOSS_TO_TEXT_SYSTEM = `You turn Indian Sign Language (ISL) glosses, signed by a deaf person, into one short natural English sentence in first person, as they would say it.
 Add the missing small words (is, a, the, have) and fix the word order. Do not add new facts.
-Also give up to 2 alternative readings if the glosses are ambiguous.
-Reply with JSON only, no other text: {"sentence": "I have a fever.", "alternatives": []}`;
+One ISL sign can mean different things, so each sign may come with OPTIONS (best guess first, separated by "/").
+For each sign pick the option that makes the most sensible sentence together with the other signs.
+Also give up to 2 alternative readings if the sentence is still ambiguous.
+The signs come from a camera and can be misread. If no choice of options gives a sentence a person would
+really say (random unrelated words), do not invent one: set "makes_sense" to false and "sentence" to "".
+Reply with JSON only, no other text: {"sentence": "I have a fever.", "alternatives": [], "makes_sense": true}`;
 
 /**
  * @param {string[]} glosses e.g. ["ME", "FEVER", "TWO", "DAY"]
+ * @param {string[][]} [options] per sign, other possible words (from recognition), e.g. [[], ["HOT"], [], []]
  * @returns {Promise<{ sentence: string, alternatives: string[] }>}
  */
-export async function glossToText(glosses) {
+export async function glossToText(glosses, options = []) {
+  const signs = glosses.map((g, i) => {
+    const alts = (Array.isArray(options[i]) ? options[i] : []).map(cleanGloss).filter((a) => a && a !== cleanGloss(g)).slice(0, 2);
+    return [cleanGloss(g), ...alts].join('/');
+  });
   const out = await generateJson({
     system: GLOSS_TO_TEXT_SYSTEM,
-    prompt: `Glosses: ${glosses.map(cleanGloss).join(' ')}`,
+    prompt: `Signs in order: ${signs.join(' ')}`,
   });
+  const sentence = String(out?.sentence || '').trim();
   return {
-    sentence: String(out?.sentence || '').trim(),
+    sentence,
+    makesSense: out?.makes_sense !== false && sentence.length > 0,
     alternatives: (Array.isArray(out?.alternatives) ? out.alternatives : []).map(String).slice(0, 2),
   };
 }

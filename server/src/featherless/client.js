@@ -24,23 +24,26 @@ function httpError(status, message) {
  * @param {string} opts.system  system prompt (describe the JSON shape here)
  * @param {string} opts.prompt  user message
  * @param {number} [opts.maxTokens] reply length cap
+ * @param {number} [opts.retries429] retries after a 429 "at capacity" reply (default 2)
+ * @param {number} [opts.timeoutMs] per-call timeout (default 20 s)
  * @returns {Promise<object>} parsed JSON
  */
 export async function generateJson(opts) {
-  // Featherless answers 429 "at capacity" now and then: wait and retry up to twice.
+  // Featherless answers 429 "at capacity" now and then: wait and retry (up to twice by default).
   // A reply that is not valid JSON is retried once.
+  const retries429 = opts.retries429 ?? 2;
   for (let attempt = 0; ; attempt++) {
     try {
       return await callOnce(opts);
     } catch (e) {
-      const retry = (e.status === 429 && attempt < 2) || (e.badJson && attempt < 1);
+      const retry = (e.status === 429 && attempt < retries429) || (e.badJson && attempt < 1);
       if (!retry) throw e;
       if (e.status === 429) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
     }
   }
 }
 
-async function callOnce({ system, prompt, maxTokens = 300 }) {
+async function callOnce({ system, prompt, maxTokens = 300, timeoutMs = TIMEOUT_MS }) {
   const { key, model } = config();
   if (!key) throw httpError(503, 'Featherless is not set up: add FEATHERLESS_API_KEY to server/.env');
 
@@ -58,7 +61,7 @@ async function callOnce({ system, prompt, maxTokens = 300 }) {
           { role: 'user', content: prompt },
         ],
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     throw httpError(504, e.name === 'TimeoutError' ? 'Featherless took too long to reply' : `Could not reach Featherless: ${e.message}`);

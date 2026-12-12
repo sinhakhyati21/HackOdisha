@@ -3,12 +3,16 @@ import Camera from '../components/Camera.jsx';
 import RecordPanel from '../components/RecordPanel.jsx';
 import { api } from '../api.js';
 import { useSignReader } from '../lib/useSignReader.js';
-import { loadDictionary } from '../lib/dictionary.js';
+import { loadDictionary, addAiSigns, needsAiVocabulary, markAiVocabularyDone, aiVocabularyWords } from '../lib/dictionary.js';
+import { WORDS } from '../avatar/signs.js';
+import '../avatar/moreSigns.js'; // adds its words to WORDS
 import { speak, listen, canListen } from '../lib/speech.js';
 import { go } from '../lib/router.js';
 
 const STORE = 'sanket.chat';
 const PAUSE_MS = 1500; // hands down this long -> turn words into a sentence
+const SURE = 0.6; // signs below this confidence are not used in the sentence
+const RETRY_MSG = "Couldn't detect the signs. Please try again, a little slower and facing the camera.";
 
 // Dev-only test button, for working on the screen without a camera.
 const DEMO_SIGNS = [
@@ -26,7 +30,23 @@ export default function Talk({ query = new URLSearchParams() }) {
   // Signer side
   const [words, setWords] = useState([]); // [{ word, confidence }]
   const [sentence, setSentence] = useState('');
+  const [retry, setRetry] = useState(''); // "couldn't detect" message, shown until the next sign
   const [alternatives, setAlternatives] = useState([]);
+  // Speak each finished sentence aloud by itself (no "Speak aloud" click). Remembered per browser.
+  const [autoSpeak, setAutoSpeak] = useState(() => {
+    try {
+      return localStorage.getItem('sanket.auto-speak') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('sanket.auto-speak', autoSpeak ? 'on' : 'off');
+    } catch {
+      /* storage unavailable */
+    }
+  }, [autoSpeak]);
 
   // Hearing side
   const [text, setText] = useState('');
@@ -41,9 +61,14 @@ export default function Talk({ query = new URLSearchParams() }) {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
-  // Called by the recogniser for every detected sign.
+  // Called by the recogniser for every detected sign (right away, maybe as a guess or "…").
   function onSign(sign) {
     setWords((w) => [...w, sign]);
+  }
+
+  // The LLM's answer for a sign shown earlier: update its chip, or remove it (null).
+  function onSignUpdate(id, patch) {
+    setWords((w) => (patch ? w.map((x) => (x.id === id ? { ...x, ...patch } : x)) : w.filter((x) => x.id !== id)));
   }
 
   // Live recognition: MediaPipe → segmenter → description → LLM match (lib/useSignReader.js).
@@ -61,22 +86,70 @@ export default function Talk({ query = new URLSearchParams() }) {
     mode: recording ? 'record' : 'recognize',
     getDictionary: () => dictRef.current,
     onSign,
+    onSignUpdate,
     onSample: setSample,
   });
-  const noSigns = Object.keys(dictionary).length === 0;
+
+  // RAG knowledge base: ~770 ISL signs from notation files ship with the app. Words they don't
+  // cover (plus the avatar's words) are described by the AI once, in the background, the first
+  // time the camera is used (skipped if client/src/data/isl-kb-ai.json was committed).
+  const [aiNote, setAiNote] = useState('');
+  const aiStarted = useRef(false);
+  useEffect(() => {
+    if (!cameraOn || recording || aiStarted.current || !needsAiVocabulary()) return;
+    aiStarted.current = true;
+    const words = aiVocabularyWords(Object.keys(WORDS));
+    (async () => {
+      let done = 0;
+      for (let i = 0; i < words.length; i += 24) {
+        setAiNote(`AI is adding common words to the sign dictionary… ${done}/${words.length}`);
+        try {
+          const signs = await api.describeSigns(words.slice(i, i + 24));
+          setDictionary(addAiSigns(signs));
+          done += Object.keys(signs).length;
+        } catch {
+          setAiNote('AI could not add common words (check FEATHERLESS_API_KEY). The built-in ISL signs still work.');
+          return;
+        }
+      }
+      markAiVocabularyDone();
+      setAiNote(`AI added ${done} common words. Recording a sign makes it more accurate.`);
+    })();
+  }, [cameraOn, recording]);
 
   // After a pause in signing, ask the LLM for a sentence.
   useEffect(() => {
     if (!words.length || reader.pending) return; // wait until every sign has been read
     const t = setTimeout(async () => {
-      const res = await api.glossToText(words.map((w) => w.word));
+      // Only signs the recogniser is sure about. If too many were unsure, don't guess a sentence.
+      const known = words.filter((w) => w.word && w.confidence >= SURE);
+      if (!known.length || known.length < words.length / 2) return couldNotDetect();
+      const res = await api.glossToText(
+        known.map((w) => w.word),
+        known.map((w) => w.alternatives || []),
+      );
+      // The LLM says the words don't fit together (likely misread): ask to sign again, say nothing aloud.
+      if (res.makesSense === false || !res.sentence) return couldNotDetect();
+      if (autoSpeak) return confirmSigned(res.sentence); // straight to voice + caption
       setSentence(res.sentence);
       setAlternatives(res.alternatives || []);
     }, PAUSE_MS);
     return () => clearTimeout(t);
-  }, [words, reader.pending]);
+  }, [words, reader.pending, autoSpeak]);
 
   const add = (who, msg) => setMessages((m) => [...m, { who, text: msg, at: Date.now() }]);
+
+  function couldNotDetect() {
+    setWords([]);
+    setSentence('');
+    setAlternatives([]);
+    setRetry(RETRY_MSG);
+  }
+
+  // Hide the message as soon as the person starts signing again.
+  useEffect(() => {
+    if (words.length) setRetry('');
+  }, [words.length]);
 
   function confirmSigned(finalText = sentence) {
     if (!finalText) return;
@@ -121,7 +194,8 @@ export default function Talk({ query = new URLSearchParams() }) {
     a.click();
   }
 
-  const avg = words.length ? Math.round((words.reduce((s, w) => s + w.confidence, 0) / words.length) * 100) : null;
+  const scored = words.filter((w) => w.word);
+  const avg = scored.length ? Math.round((scored.reduce((s, w) => s + w.confidence, 0) / scored.length) * 100) : null;
   const unsure = avg !== null && avg < 75;
 
   return (
@@ -145,11 +219,7 @@ export default function Talk({ query = new URLSearchParams() }) {
         <Camera on={cameraOn} onToggle={setCameraOn} videoRef={videoRef} canvasRef={canvasRef} status={reader.status} />
 
         {reader.error && <p className="hint camera-note" role="alert" style={{ color: 'var(--sos)' }}>{reader.error}</p>}
-        {cameraOn && !recording && noSigns && (
-          <p className="hint camera-note">
-            No signs in the dictionary yet. {canRecord ? 'Use "Record signs" to add some.' : 'Open #/talk?record=1 to record some.'}
-          </p>
-        )}
+        {aiNote && !recording && <p className="hint camera-note">{aiNote}</p>}
         {canRecord && !recording && reader.description && (
           <p className="hint camera-note">Last sign: {reader.description}</p>
         )}
@@ -160,17 +230,25 @@ export default function Talk({ query = new URLSearchParams() }) {
 
         <div className="live" hidden={recording}>
           <div className="live-words" aria-live="polite">
+            {/* Chips appear as soon as a sign ends; "…" or a greyed guess is updated when the LLM answers. */}
             {words.map((w, i) => (
-              <span key={i} className={w.confidence < 0.6 ? 'gloss pending' : 'gloss'}>{w.word}</span>
+              <span
+                key={w.id ?? i}
+                className={w.confidence < 0.6 ? 'gloss pending' : 'gloss'}
+                aria-label={w.word ? undefined : 'Reading sign'}
+                title={w.provisional ? 'Checking…' : undefined}
+              >
+                {w.word || '…'}
+                {w.word && w.provisional ? '?' : ''}
+              </span>
             ))}
-            {/* one placeholder per sign still being read, so the signer can keep going */}
-            {Array.from({ length: reader.pending }, (_, i) => (
-              <span key={`p${i}`} className="gloss pending" aria-label="Reading sign">…</span>
-            ))}
-            {!words.length && !reader.pending && <span className="hint">Recognised signs appear here as words.</span>}
+            {!words.length && <span className="hint">Recognised signs appear here as words.</span>}
           </div>
 
           {sentence && <p className="live-sentence">{sentence}</p>}
+          {retry && !words.length && (
+            <p className="live-retry" role="alert">{retry}</p>
+          )}
 
           {unsure && alternatives.length > 0 && (
             <div className="suggest">
@@ -185,16 +263,22 @@ export default function Talk({ query = new URLSearchParams() }) {
             <span className="confidence">{avg !== null ? `${avg}% sure` : 'Sign word by word'}</span>
             <div className="row">
               {import.meta.env.DEV && (
-                <button className="btn btn-ghost" onClick={() => onSign(DEMO_SIGNS[words.length % DEMO_SIGNS.length])}>
+                <button className="btn btn-ghost" onClick={() => onSign({ ...DEMO_SIGNS[words.length % DEMO_SIGNS.length], id: `demo-${Date.now()}` })}>
                   Add test sign
                 </button>
               )}
               {words.length > 0 && (
                 <button className="btn btn-ghost" onClick={() => { setWords([]); setSentence(''); }}>Clear</button>
               )}
-              <button className="btn btn-signed" disabled={!sentence} onClick={() => confirmSigned()}>
-                Speak aloud
-              </button>
+              <label className="auto-speak">
+                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
+                Speak automatically
+              </label>
+              {!autoSpeak && (
+                <button className="btn btn-signed" disabled={!sentence} onClick={() => confirmSigned()}>
+                  Speak aloud
+                </button>
+              )}
             </div>
           </div>
         </div>

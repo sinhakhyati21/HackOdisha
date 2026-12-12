@@ -3,12 +3,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { createSegmenter } from './segmenter.js';
 import { describeSign } from './features.js';
-import { matchLocally } from './matcher.js';
+import { matchLocally, topCandidates } from './matcher.js';
 import { api } from '../api.js';
 
 export const CONFIDENCE_MIN = 0.6; // below this the word is shown greyed out (Talk.jsx)
-// If the instant in-browser match is at least this sure, use it and skip the LLM round trip.
-const LOCAL_TRUST = 0.75;
+// If the instant in-browser match is this sure AND clearly ahead of the runner-up, use it and
+// skip the LLM. (The knowledge base has ~1,000 signs, so near-ties are common: let the LLM decide.)
+const LOCAL_TRUST = 0.9;
+const LOCAL_MARGIN = 0.1;
+// Otherwise a guess this good is shown straight away (greyed out) while the LLM checks it.
+const LOCAL_GUESS = 0.6;
+const LLM_PARALLEL = 2; // LLM checks running at once (Featherless rate-limits bursts)
+let nextId = 1;
 
 /**
  * @param {object} opts
@@ -17,10 +23,13 @@ const LOCAL_TRUST = 0.75;
  * @param {boolean} opts.enabled            camera is on
  * @param {'recognize'|'record'} [opts.mode] record = only describe signs, don't recognise them
  * @param {() => Record<string,string[]>} opts.getDictionary
- * @param {(sign: {word, confidence, alternatives, description, source}) => void} opts.onSign
+ * @param {(sign: {id, word, confidence, alternatives, description, source, provisional}) => void} opts.onSign
+ *        called once per sign, right away. `word` is null while nothing is known yet ("…").
+ * @param {(id, patch|null) => void} [opts.onSignUpdate]  the LLM's answer for that sign
+ *        (patch to apply), or null to remove the chip (the LLM didn't recognise it).
  * @param {(sample: {description}) => void} [opts.onSample]  called in record mode
  */
-export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize', getDictionary, onSign, onSample }) {
+export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize', getDictionary, onSign, onSignUpdate, onSample }) {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [description, setDescription] = useState('');
@@ -28,7 +37,7 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
 
   // Keep the latest callbacks without restarting the camera loop.
   const latest = useRef({});
-  latest.current = { mode, getDictionary, onSign, onSample };
+  latest.current = { mode, getDictionary, onSign, onSignUpdate, onSample };
 
   useEffect(() => {
     if (!enabled) {
@@ -38,7 +47,23 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
     let stopped = false;
     let raf = 0;
     let lastVideoTime = -1;
-    let queue = Promise.resolve(); // recognise signs one after another, in order
+    // Run at most LLM_PARALLEL checks at once; chips keep their order because they're added first.
+    let active = 0;
+    const waiting = [];
+    const limited = (fn) =>
+      new Promise((resolve, reject) => {
+        const run = () => {
+          active++;
+          fn()
+            .then(resolve, reject)
+            .finally(() => {
+              active--;
+              waiting.shift()?.();
+            });
+        };
+        if (active < LLM_PARALLEL) run();
+        else waiting.push(run);
+      });
     let draw = null; // tracker.drawFrame once loaded
     const segmenter = createSegmenter();
 
@@ -51,30 +76,56 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
         sample?.({ description: sign.text });
         return;
       }
-      // Fast path: a close match against the recordings needs no network.
-      const { getDictionary: getDict } = latest.current;
-      const local = matchLocally(sign.text, getDict());
+      const { getDictionary: getDict, onSign: emit } = latest.current;
+      const dict = getDict();
+      const local = matchLocally(sign.text, dict);
+      const base = { description: sign.text, alternatives: local.alternatives || [] };
+
+      // Sure enough: final answer, no network.
+      if (local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_TRUST && local.margin >= LOCAL_MARGIN) {
+        emit?.({ id: nextId++, ...base, word: local.gloss, confidence: local.confidence, source: 'local' });
+        return;
+      }
+
+      // Otherwise show something now (a guess, or "…") so the signer can carry on,
+      // and let the LLM confirm or correct it in the background.
+      const id = nextId++;
+      const guess = local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_GUESS;
+      emit?.({
+        id,
+        ...base,
+        word: guess ? local.gloss : null,
+        confidence: guess ? Math.min(local.confidence, CONFIDENCE_MIN - 0.01) : 0,
+        source: 'local',
+        provisional: true,
+      });
       setPending((n) => n + 1);
-      queue = queue
-        .then(async () => {
-          const { getDictionary: dict, onSign: emit } = latest.current;
-          const res =
-            local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_TRUST
-              ? { ...local, source: 'local' }
-              : await api.recognizeSign(sign.text, dict());
-          if (stopped || !res || res.gloss === 'UNKNOWN') return;
-          emit?.({
+      // Small dictionary: send all of it. Only trim to the closest words when it gets big.
+      limited(() => api.recognizeSign(sign.text, Object.keys(dict).length <= 25 ? dict : topCandidates(sign.text, dict, 15)))
+        .then((res) => {
+          if (stopped) return;
+          const update = latest.current.onSignUpdate;
+          if (!res || res.gloss === 'UNKNOWN') {
+            // LLM didn't recognise it: drop the "…" chip; keep a local guess, still greyed out.
+            update?.(id, guess ? { provisional: false } : null);
+            return;
+          }
+          update?.(id, {
             word: res.gloss,
             confidence: res.confidence,
             alternatives: res.alternatives || [],
-            description: sign.text,
             source: res.source,
+            provisional: false,
           });
         })
-        .catch((e) => console.warn('Sign recognition failed:', e))
+        .catch((e) => {
+          console.warn('Sign recognition failed:', e);
+          latest.current.onSignUpdate?.(id, guess ? { provisional: false } : null);
+        })
         .finally(() => setPending((n) => n - 1));
     };
 
+    if (latest.current.mode !== 'record') api.warmupSign(); // runs while MediaPipe loads
     setStatus('Loading hand tracking…');
     setError('');
     // MediaPipe (~15 MB wasm) is loaded only when the camera is first turned on.

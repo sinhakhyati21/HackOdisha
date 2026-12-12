@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { assignHands, POSE } from '../src/lib/landmarks.js';
 import { createSegmenter } from '../src/lib/segmenter.js';
 import { describeSign, handshape, palmDirection, location, movement, countReversals, bodyFrame } from '../src/lib/features.js';
-import { matchLocally, similarity } from '../src/lib/matcher.js';
+import { matchLocally, similarity, topCandidates } from '../src/lib/matcher.js';
 
 // ---- Synthetic signer, in pixels of a 640×480 un-mirrored image ----
 // Shoulder width 160 px. The signer's right side is the image's LEFT.
@@ -236,4 +236,27 @@ test('segmenter keeps a repeated movement (same shape and place) as one sign', (
   const events = run(createSegmenter(), steps);
   assert.deepEqual(events.map((e) => e.type), ['start', 'end']);
   assert.match(describeSign(events[1].frames).text, /repeated/);
+});
+
+test('topCandidates keeps only the closest glosses for the LLM prompt', () => {
+  const dict = {
+    HELLO: ['Right hand: flat hand, all fingers open, palm facing camera, at forehead, moves outward. Left hand: not visible.'],
+    ME: ['Right hand: index open, palm facing body, at chest, held still. Left hand: not visible.'],
+    YOU: ['Right hand: index open, palm facing camera, at chest, moves outward. Left hand: not visible.'],
+  };
+  const top = topCandidates('Right hand: index open, palm facing body, at chest, held still. Left hand: not visible.', dict, 2);
+  assert.deepEqual(Object.keys(top), ['ME', 'YOU']);
+  assert.deepEqual(top.ME, dict.ME);
+});
+
+// ---- RAG knowledge base ----
+
+test('knowledge base: a slightly different live sign still retrieves the right word in the top 15 sent to the LLM', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { rankGlosses } = await import('../src/lib/matcher.js');
+  const kb = JSON.parse(readFileSync(new URL('../src/data/isl-kb-notation.json', import.meta.url), 'utf8'));
+  assert.ok(Object.keys(kb).length > 500);
+  const noisy = kb.WATER[0].replace('thumb in', 'all fingers open').replace('held still', 'moves toward body');
+  const top = rankGlosses(noisy, kb).slice(0, 15).map((r) => r.gloss);
+  assert.ok(top.includes('WATER'), top.join(','));
 });
