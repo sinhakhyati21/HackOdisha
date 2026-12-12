@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import Avatar from '../components/Avatar.jsx';
 import { hasSign } from '../avatar/SignPlayer.js';
 import { WORDS, LETTERS } from '../avatar/signs.js';
+import { composeSign } from '../avatar/moreSigns.js';
 import { api } from '../api.js';
 import { listen, canListen } from '../lib/speech.js';
 
 const STORE = 'sanket.recent';
+const AI_STORE = 'sanket.aiSigns';
 
 export default function Sign({ query }) {
   const [text, setText] = useState(query.get('text') || '');
@@ -14,13 +16,30 @@ export default function Sign({ query }) {
   const [slow, setSlow] = useState(false);
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [llmNote, setLlmNote] = useState('');
+  // AI analyze: the LLM explains the ISL order and designs signs for words with no animation.
+  const [aiSigns, setAiSigns] = useState(() => localStorage.getItem(AI_STORE) !== 'off');
+  const [extra, setExtra] = useState({}); // { GLOSS: frames } made from AI recipes
+  const [analysis, setAnalysis] = useState('');
   const [recent, setRecent] = useState(() => JSON.parse(localStorage.getItem(STORE) || '[]'));
   const stopRef = useRef(null);
 
   async function show(value = text) {
     const clean = value.trim();
     if (!clean) return;
-    const res = await api.textToGloss(clean);
+    setBusy(true);
+    const known = Object.keys(WORDS);
+    const res = aiSigns ? await api.analyze(clean, known) : await api.textToGloss(clean, known);
+    setBusy(false);
+    setLlmNote(res.source === 'fallback' ? `AI unavailable (${res.error}). Using a simple word-by-word version.` : '');
+    const made = {};
+    for (const [gloss, recipe] of Object.entries(res.signs || {})) {
+      const frames = composeSign(recipe);
+      if (frames) made[gloss] = frames;
+    }
+    setExtra(made);
+    setAnalysis(res.note || '');
     setGlosses(res.glosses);
     setRunId((n) => n + 1);
     const next = [clean, ...recent.filter((r) => r !== clean)].slice(0, 5);
@@ -30,6 +49,7 @@ export default function Sign({ query }) {
 
   // Play a single sign from the "Try a sign" list.
   function tryOne(gloss) {
+    setAnalysis('');
     setGlosses([gloss]);
     setRunId((n) => n + 1);
   }
@@ -38,6 +58,15 @@ export default function Sign({ query }) {
   useEffect(() => {
     if (query.get('text')) show(query.get('text'));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function toggleAi(on) {
+    setAiSigns(on);
+    localStorage.setItem(AI_STORE, on ? 'on' : 'off');
+  }
+
+  // signed = own animation, ai = AI-made sign, spelled = fingerspelled
+  const kindOf = (g) => (hasSign(g) ? 'signed' : extra[g.toUpperCase()] ? 'ai' : 'spelled');
+  const KIND = { signed: ['gloss', 'Signed'], ai: ['gloss ai', 'Sign made by AI'], spelled: ['gloss spelled', 'Fingerspelled'] };
 
   function toggleMic() {
     if (listening) return stopRef.current?.();
@@ -70,8 +99,13 @@ export default function Sign({ query }) {
             <textarea id="msg" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Please wait here for ten minutes." />
           </div>
           {notice && <p className="hint" style={{ color: 'var(--sos)' }}>{notice}</p>}
+          <label className="toggle">
+            <input type="checkbox" checked={aiSigns} onChange={(e) => toggleAi(e.target.checked)} />
+            AI analyze: explain the ISL order and make signs for new words
+          </label>
+          {llmNote && <p className="hint">{llmNote}</p>}
           <div className="row">
-            <button type="submit" className="btn btn-signed btn-lg" disabled={!text.trim()}>Show in ISL</button>
+            <button type="submit" className="btn btn-signed btn-lg" disabled={!text.trim() || busy}>{busy ? 'Translating…' : 'Show in ISL'}</button>
             {canListen && (
               <button type="button" className={`btn btn-spoken btn-lg ${listening ? 'listening' : ''}`} onClick={toggleMic}>
                 <span className="dot" /> {listening ? 'Stop' : 'Use microphone'}
@@ -91,17 +125,18 @@ export default function Sign({ query }) {
       </div>
 
       <div className="panel stage">
-        <Avatar glosses={glosses} runId={runId} speed={slow ? 0.6 : 1} />
+        <Avatar glosses={glosses} runId={runId} speed={slow ? 0.6 : 1} extra={extra} />
         <div className="stage-bar">
           <div className="glosses">
             {glosses.length ? (
               glosses.map((g, i) => (
-                <span key={i} className={hasSign(g) ? 'gloss' : 'gloss spelled'} title={hasSign(g) ? 'Signed' : 'Fingerspelled'}>{g}</span>
+                <span key={i} className={KIND[kindOf(g)][0]} title={KIND[kindOf(g)][1]}>{g}</span>
               ))
             ) : (
               <span className="hint">Signs will be listed here.</span>
             )}
           </div>
+          {analysis && <p className="ai-note"><strong>AI:</strong> {analysis}</p>}
           <div className="row">
             <button className="btn" disabled={!glosses.length} onClick={() => setRunId((n) => n + 1)}>Replay</button>
             <button className="btn" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>{slow ? 'Normal speed' : 'Slower'}</button>
@@ -109,7 +144,7 @@ export default function Sign({ query }) {
         </div>
         <div className="stage-bar try">
           <h2>Try a sign</h2>
-          <p className="hint">Filled words have their own sign. Outlined words are fingerspelled letter by letter.</p>
+          <p className="hint">Filled words have their own sign. Dashed "AI" words use a sign the AI made. Outlined words are fingerspelled letter by letter.</p>
           <div className="glosses">
             {Object.keys(WORDS).map((w) => (
               <button key={w} className="gloss" onClick={() => tryOne(w)}>{w}</button>

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { SignPlayer, planSigns } from '../avatar/SignPlayer.js';
 
 // 3D signing avatar (Sign-Kit ybot). Plays `glosses` whenever `runId` changes.
-// Words with their own animation are signed; other words are fingerspelled letter by letter.
-export default function Avatar({ glosses, runId, speed = 1 }) {
+// Words with their own animation (or one in `extra`, e.g. made by AI) are signed; other words are fingerspelled.
+export default function Avatar({ glosses, runId, speed = 1, extra }) {
   const mountRef = useRef(null);
   const playerRef = useRef(null);
   const [status, setStatus] = useState('loading'); // loading | ready | error
@@ -32,7 +32,7 @@ export default function Avatar({ glosses, runId, speed = 1 }) {
 
   useEffect(() => {
     if (status !== 'ready' || !runId || !glosses.length) return;
-    playerRef.current.play(planSigns(glosses));
+    playerRef.current.play(planSigns(glosses, extra));
   }, [runId, status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -47,7 +47,10 @@ export default function Avatar({ glosses, runId, speed = 1 }) {
               {now.gloss} <span className="stage-letter">spelling {now.letter}</span>
             </>
           ) : (
-            now.gloss
+            <>
+              {now.gloss}
+              {now.ai && <span className="stage-letter">AI sign</span>}
+            </>
           )}
         </span>
       )}

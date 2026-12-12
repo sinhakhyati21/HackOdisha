@@ -18,28 +18,44 @@ const post = (path, body) => request(path, { method: 'POST', body: JSON.stringif
 export const api = {
   health: () => request('/health'),
 
-  // ISL glosses -> natural sentence. Falls back to a plain join until the LLM route exists.
+  // Is the LLM (Featherless) set up on the server? -> { provider, configured, model }
+  llmStatus: () => request('/llm/status'),
+
+  // ISL glosses -> natural sentence (Featherless LLM). Falls back to a plain join if the server or LLM is unavailable.
   async glossToText(glosses) {
     try {
-      return await post('/llm/gloss-to-text', { glosses });
-    } catch {
-      const s = glosses.join(' ').toLowerCase();
-      return { sentence: s.charAt(0).toUpperCase() + s.slice(1) + '.', alternatives: [] };
+      return { ...(await post('/llm/gloss-to-text', { glosses })), source: 'llm' };
+    } catch (e) {
+      const s = glosses.join(' ').toLowerCase().replace(/_/g, ' ');
+      return { sentence: s.charAt(0).toUpperCase() + s.slice(1) + '.', alternatives: [], source: 'fallback', error: e.message };
     }
   },
 
-  // Sentence -> ISL glosses. Falls back to dropping filler words until the LLM route exists.
-  async textToGloss(text) {
+  // AI analyze (Featherless LLM): sentence -> { glosses, note, signs } where `signs` are AI-designed
+  // recipes for words with no animation. Falls back to textToGloss (no new signs) on failure.
+  async analyze(text, known = []) {
     try {
-      return await post('/llm/text-to-gloss', { text });
-    } catch {
+      return { signs: {}, note: '', ...(await post('/llm/analyze', { text, known })), source: 'llm' };
+    } catch (e) {
+      const res = await this.textToGloss(text, known);
+      return { ...res, note: '', signs: {}, source: res.source, error: res.error || e.message };
+    }
+  },
+
+  // Sentence -> ISL glosses (Featherless LLM). `known` = glosses the avatar has animations for, so the LLM
+  // picks those (e.g. "drink" -> WATER) instead of words that would be fingerspelled.
+  // Falls back to dropping filler words if the server or LLM is unavailable.
+  async textToGloss(text, known = []) {
+    try {
+      return { ...(await post('/llm/text-to-gloss', { text, known })), source: 'llm' };
+    } catch (e) {
       const drop = new Set(['a', 'an', 'the', 'is', 'are', 'am', 'to', 'of', 'do', 'does', 'for']);
       const glosses = text
         .replace(/[^\w\s]/g, '')
         .split(/\s+/)
         .filter((w) => w && !drop.has(w.toLowerCase()))
         .map((w) => w.toUpperCase());
-      return { glosses };
+      return { glosses, source: 'fallback', error: e.message };
     }
   },
 };

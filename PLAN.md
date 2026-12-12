@@ -99,7 +99,7 @@ Mic → speech to text (Web Speech API, then Gnani for Hindi/Odia)
 | Segmenter + feature extractor | Plain JavaScript in the browser |
 | Sign recognition | LLM matching the description against `signs.json` |
 | Backup recogniser | Nearest-match on MediaPipe points against the same recorded samples, in the browser (no network) |
-| LLM (sign matching, signs → sentence, English → ISL word order, "Did you mean") | Featherless AI (OpenAI-compatible API, small fast instruct model), through the AI gateway only if a sponsor requires it |
+| LLM (sign matching, signs → sentence, English → ISL word order, "Did you mean") | Featherless AI (OpenAI-compatible API, small fast instruct model, `server/src/featherless/`) |
 | Speech to text / text to speech | Web Speech API first, then Gnani (Hindi/Odia) |
 | 3D avatar | Three.js avatar and animations reused from Sign-Kit |
 | Backend | Express (`server/`): keeps API keys hidden, one route per LLM task |

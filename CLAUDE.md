@@ -39,6 +39,8 @@ public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
 server/   Express 5, ES modules (port 5000)
   src/app.js             middleware + routes
   src/routes/            one file per area (sign.js, llm.js, speech.js); mount in routes/index.js
+  src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
+  src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js)
 PLAN.md   build plan
 ```
 
@@ -54,14 +56,14 @@ npm run build                        # build client
 
 ## Conventions
 
-- **Secrets:** API keys (Featherless, Gnani, gateway) live only in `server/.env`, never in `client/`. Every LLM or speech call goes through Express. Keep `server/.env.example` updated with key names (no values).
+- **Secrets:** API keys (Featherless, Gnani) live only in `server/.env`, never in `client/`. Every LLM or speech call goes through Express. Keep `server/.env.example` updated with key names (no values).
 - **Server:** ES modules, `async` route handlers, errors passed to the existing `errorHandler`. Respond with JSON `{ error }` on failure.
-- **LLM:** Featherless exposes an OpenAI-compatible API (`https://api.featherless.ai/v1/chat/completions`); call it with `fetch` from Express. Model name from `LLM_MODEL` env var. `temperature: 0`, short prompts, JSON-only replies, parse defensively. 1–3 s latency per call is acceptable.
+- **LLM:** Featherless exposes an OpenAI-compatible API (`https://api.featherless.ai/v1/chat/completions`); called with `fetch` from Express in `server/src/featherless/`, only through `generateJson()`. Key `FEATHERLESS_API_KEY`, model from `LLM_MODEL` env var. `temperature: 0`, short prompts, JSON-only replies, parse defensively. 1–3 s latency per call is acceptable. The client falls back to simple rules when the LLM fails and shows a note.
 - **Recognition:** send the LLM only the text description of a sign, never raw coordinates or video. One request per sign, never per frame. Confidence threshold starts at 0.6; `UNKNOWN` is ignored.
 - **Feature extractor:** measure distances in shoulder widths so it works at any camera distance. The preview video is mirrored but MediaPipe points are not; handle "right hand" consistently.
 - **Sign dictionary:** `signs.json` entries come from the app's recording mode (copy the extractor's own output), 2–3 examples per sign. Don't hand-write descriptions in different wording.
 - **Glosses (ISL words):** uppercase tokens (`ME`, `FEVER`, `TWO`, `DAY`). `signs.json` keys and avatar animation names must use the same gloss strings.
-- **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically.
+- **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically, unless "AI analyze" is on: then the LLM returns a recipe `{ both, parts: [{ hand, at, move }] }` and `composeSign()` in `moreSigns.js` builds it. The recipe vocabulary lives in both `analyze.js` and `moreSigns.js`; keep them in sync.
 - **Talk screen hook:** recognised signs go into `Talk.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Speak aloud) already works.
 - **Camera/mic:** require HTTPS or localhost. Always handle a denied permission with a visible message. The in-app browser pane blocks the camera; test it in Chrome/Edge.
 - **Credits:** reused code (MediaPipe, Sign-Kit, CWASA/SiGML) must keep its license and be credited in README.md.

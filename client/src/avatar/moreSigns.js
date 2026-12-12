@@ -175,3 +175,35 @@ export const ALIASES = {
 
 // Make the new words part of WORDS, so every screen that lists or plays words sees them.
 Object.assign(WORDS, MORE_WORDS);
+
+// ---- AI-made signs ----
+// The server's "AI analyze" route (server/src/featherless/analyze.js) designs signs for words
+// without an animation, as recipes: { both, parts: [{ hand, at, move }] }. Keep the names in sync.
+const V_HAND = [...curl(['Ring', 'Pinky']), ...curl(['Index', 'Middle'], 0, 0, 0), ...THUMB_IN];
+const HANDS = { flat: FLAT, fist: FIST, point: POINT, thumb_up: THUMB_UP, y: Y_HAND, v: V_HAND, bunched: BUNCHED, bent: BENT };
+
+// Each move = list of right-hand poses after the starting pose.
+const MOVES = {
+  still: (at) => [[nudge(at, 'ForeArm', 'y', 0.05)]],
+  tap: (at) => [[nudge(at, 'Arm', 'x', -0.15)], [at], [nudge(at, 'Arm', 'x', -0.15)], [at]],
+  circle: (at) => [[nudge(at, 'ForeArm', 'z', -0.25)], [nudge(at, 'Arm', 'x', -0.15)], [at]],
+  wave: () => [[hand(0, 0, 0.4)], [hand(0, 0, -0.3)], [hand(0, 0, 0.4)], [hand(0, 0, 0)]],
+  nod: () => [[hand(0.7)], [hand(0)], [hand(0.7)], [hand(0)]],
+  push: (at) => [[nudge(nudge(at, 'Arm', 'x', -0.35), 'ForeArm', 'y', -0.5)]],
+  shake: (at) => [[nudge(at, 'ForeArm', 'z', -0.3)], [nudge(at, 'ForeArm', 'z', 0.2)], [nudge(at, 'ForeArm', 'z', -0.3)], [at]],
+  down: (at) => [[nudge(at, 'Arm', 'x', 0.3)]],
+};
+
+/** Turn an AI recipe into keyframes. Unknown names fall back to safe defaults. */
+export function composeSign(recipe) {
+  const poses = [];
+  for (const part of recipe?.parts || []) {
+    const at = AT[part.at] || AT.front;
+    const shape = HANDS[part.hand] || FLAT;
+    const move = MOVES[part.move] || MOVES.still;
+    poses.push([at, shape, hand(0, 0, 0)], ...move(at));
+  }
+  if (!poses.length) return null;
+  const withLeft = recipe.both ? poses.map((p) => [...p, ...p.map(left)]) : poses;
+  return build(...withLeft);
+}

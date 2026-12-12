@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import itemsRouter from './items.js';
+import llmRouter from './llm.js';
 
 const router = Router();
 
@@ -8,5 +9,6 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/items', itemsRouter);
+router.use('/llm', llmRouter);
 
 export default router;

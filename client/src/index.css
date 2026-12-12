@@ -193,6 +193,11 @@ a { color: inherit; }
 .stage-canvas canvas { width: 100%; height: 100%; }
 .stage-letter { margin-left: 0.4rem; font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .gloss.spelled { background: transparent; color: var(--signed); box-shadow: inset 0 0 0 1px var(--signed); }
+.gloss.ai { background: var(--signed-tint); color: var(--signed); outline: 2px dashed var(--signed); outline-offset: -2px; }
+.gloss.ai::after { content: ' AI'; font-size: 0.7em; opacity: 0.8; }
+.ai-note { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--signed-tint); color: var(--ink, inherit); font-size: 0.95rem; }
+.toggle { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 48px; cursor: pointer; font-weight: 700; }
+.toggle input { width: 24px; height: 24px; accent-color: var(--signed); cursor: pointer; }
 .try { display: grid; gap: 0.6rem; }
 .try h2 { font-size: 1rem; }
 .try .glosses { gap: 0.35rem; }

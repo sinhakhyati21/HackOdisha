@@ -5,15 +5,17 @@ import { ALIASES } from './moreSigns.js'; // also adds the extra words to WORDS
 
 const MODEL_URL = '/models/ybot.glb';
 
-// Turns glosses into a play list. Known words use their own sign, anything else is fingerspelled.
-export function planSigns(glosses) {
+// Turns glosses into a play list. Known words use their own sign, then `extra` signs
+// (e.g. made by AI analyze: { GLOSS: frames }), anything else is fingerspelled.
+export function planSigns(glosses, extra = {}) {
   const items = [];
   for (let i = 0; i < glosses.length; i++) {
     const gloss = toSign(glosses[i]);
     // "THANK YOU" can arrive as two words (THANK -> THANK_YOU): don't sign the YOU again.
     if (gloss === 'THANK_YOU' && toSign(glosses[i + 1] || '') === 'YOU') i++;
-    if (WORDS[gloss]) {
-      items.push({ gloss, letter: null, frames: WORDS[gloss] });
+    const frames = WORDS[gloss] || extra[gloss];
+    if (frames) {
+      items.push({ gloss, letter: null, frames, ai: !WORDS[gloss] });
       continue;
     }
     for (const ch of gloss.replace(/[^A-Z]/g, '')) items.push({ gloss, letter: ch, frames: LETTERS[ch] });
@@ -119,7 +121,7 @@ export class SignPlayer {
     if (!this.current) {
       if (!this.queue.length) return;
       this.current = this.queue.shift();
-      this.onSign?.({ gloss: this.current.gloss, letter: this.current.letter });
+      this.onSign?.({ gloss: this.current.gloss, letter: this.current.letter, ai: this.current.ai });
     }
     const frame = this.current.frames[0];
     for (let i = 0; i < frame.length; ) {
