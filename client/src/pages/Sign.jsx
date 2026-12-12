@@ -4,7 +4,7 @@ import { hasSign } from '../avatar/SignPlayer.js';
 import { WORDS, LETTERS } from '../avatar/signs.js';
 import { composeSign } from '../avatar/moreSigns.js';
 import { api } from '../api.js';
-import { listen, canListen } from '../lib/speech.js';
+import { listen, canListen, speak, languageOf } from '../lib/speech.js';
 
 const STORE = 'sanket.recent';
 const AI_STORE = 'sanket.aiSigns';
@@ -23,6 +23,7 @@ export default function Sign({ query }) {
   const [extra, setExtra] = useState({}); // { GLOSS: frames } made from AI recipes
   const [analysis, setAnalysis] = useState('');
   const [recent, setRecent] = useState(() => JSON.parse(localStorage.getItem(STORE) || '[]'));
+  const [shown, setShown] = useState(''); // the sentence the avatar is signing, for Speak aloud
   const stopRef = useRef(null);
 
   async function show(value = text) {
@@ -32,7 +33,13 @@ export default function Sign({ query }) {
     const known = Object.keys(WORDS);
     const res = aiSigns ? await api.analyze(clean, known) : await api.textToGloss(clean, known);
     setBusy(false);
-    setLlmNote(res.source === 'fallback' ? `AI unavailable (${res.error}). Using a simple word-by-word version.` : '');
+    setLlmNote(
+      res.source !== 'fallback'
+        ? ''
+        : languageOf(clean) === 'hi-IN'
+          ? `AI unavailable (${res.error}), and Hindi needs it to translate. Try again, or type in English.`
+          : `AI unavailable (${res.error}). Using a simple word-by-word version.`,
+    );
     const made = {};
     for (const [gloss, recipe] of Object.entries(res.signs || {})) {
       const frames = composeSign(recipe);
@@ -41,6 +48,7 @@ export default function Sign({ query }) {
     setExtra(made);
     setAnalysis(res.note || '');
     setGlosses(res.glosses);
+    setShown(clean);
     setRunId((n) => n + 1);
     const next = [clean, ...recent.filter((r) => r !== clean)].slice(0, 5);
     setRecent(next);
@@ -50,6 +58,7 @@ export default function Sign({ query }) {
   // Play a single sign from the "Try a sign" list.
   function tryOne(gloss) {
     setAnalysis('');
+    setShown('');
     setGlosses([gloss]);
     setRunId((n) => n + 1);
   }
@@ -58,6 +67,7 @@ export default function Sign({ query }) {
   useEffect(() => {
     if (query.get('text')) show(query.get('text'));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   function toggleAi(on) {
     setAiSigns(on);
@@ -93,7 +103,7 @@ export default function Sign({ query }) {
           <p className="page-lede">The sentence is rearranged into ISL word order, then signed one word at a time. Words without a sign are fingerspelled.</p>
         </div>
 
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); show(); }}>
+        <form className="stack" data-tour="text-to-sign" onSubmit={(e) => { e.preventDefault(); show(); }}>
           <div className="field">
             <label htmlFor="msg">Your message</label>
             <textarea id="msg" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Please wait here for ten minutes." />
@@ -140,6 +150,7 @@ export default function Sign({ query }) {
           <div className="row">
             <button className="btn" disabled={!glosses.length} onClick={() => setRunId((n) => n + 1)}>Replay</button>
             <button className="btn" aria-pressed={slow} onClick={() => setSlow((s) => !s)}>{slow ? 'Normal speed' : 'Slower'}</button>
+            <button className="btn btn-spoken" disabled={!shown} onClick={() => speak(shown, languageOf(shown))}>Speak aloud</button>
           </div>
         </div>
         <div className="stage-bar try">

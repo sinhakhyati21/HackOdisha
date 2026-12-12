@@ -7,20 +7,31 @@ const MODEL_URL = '/models/ybot.glb';
 
 // Turns glosses into a play list. Known words use their own sign, then `extra` signs
 // (e.g. made by AI analyze: { GLOSS: frames }), anything else is fingerspelled.
+// `unit` numbers the signs: a fingerspelled word is one unit however many letters it has.
 export function planSigns(glosses, extra = {}) {
   const items = [];
+  let unit = 0;
   for (let i = 0; i < glosses.length; i++) {
     const gloss = toSign(glosses[i]);
     // "THANK YOU" can arrive as two words (THANK -> THANK_YOU): don't sign the YOU again.
     if (gloss === 'THANK_YOU' && toSign(glosses[i + 1] || '') === 'YOU') i++;
     const frames = WORDS[gloss] || extra[gloss];
     if (frames) {
-      items.push({ gloss, letter: null, frames, ai: !WORDS[gloss] });
+      items.push({ gloss, letter: null, frames, ai: !WORDS[gloss], unit: unit++ });
       continue;
     }
-    for (const ch of gloss.replace(/[^A-Z]/g, '')) items.push({ gloss, letter: ch, frames: LETTERS[ch] });
+    const letters = gloss.replace(/[^A-Z]/g, '');
+    for (const ch of letters) items.push({ gloss, letter: ch, frames: LETTERS[ch], unit });
+    if (letters) unit++;
   }
   return items;
+}
+
+/** The glosses in the order they are signed, one per unit (see planSigns): I -> ME, THANK YOU -> THANK_YOU. */
+export function signUnits(glosses, extra = {}) {
+  const units = [];
+  for (const it of planSigns(glosses, extra)) if (units.length === it.unit) units.push(it.gloss);
+  return units;
 }
 
 // Gloss -> the WORDS key that signs it (aliases like I -> ME), or the gloss itself.
@@ -121,7 +132,7 @@ export class SignPlayer {
     if (!this.current) {
       if (!this.queue.length) return;
       this.current = this.queue.shift();
-      this.onSign?.({ gloss: this.current.gloss, letter: this.current.letter, ai: this.current.ai });
+      this.onSign?.({ gloss: this.current.gloss, letter: this.current.letter, ai: this.current.ai, unit: this.current.unit });
     }
     const frame = this.current.frames[0];
     for (let i = 0; i < frame.length; ) {

@@ -99,17 +99,22 @@ a { color: inherit; }
 .brand-odia { font-family: 'Noto Sans Oriya', sans-serif; font-weight: 600; font-size: 0.95rem; color: var(--terracotta-ink); }
 .brand-sub { display: block; font-size: 0.72rem; color: var(--muted); line-height: 1.1; }
 
-.nav { display: flex; gap: 0.35rem; flex: 1; }
+.nav { position: relative; display: flex; gap: 0.35rem; flex: 1; }
 .nav a {
   display: inline-flex; align-items: center; min-height: 44px;
   padding: 0 0.9rem; border-radius: var(--r-control); border: 2px solid transparent;
   text-decoration: none; color: var(--ink-2); font-size: 0.95rem; font-weight: 500; white-space: nowrap;
 }
 .nav a:hover { color: var(--ink); background: var(--subtle); }
-.nav a[aria-current='page'] {
-  color: var(--terracotta-ink); background: var(--terracotta-tint); font-weight: 700;
-  border-color: var(--border); box-shadow: var(--shadow-sm);
+.nav a[aria-current='page'] { color: var(--terracotta-ink); background: var(--terracotta-tint); font-weight: 700; }
+/* Sliding underline under the active tab (Yash branch) */
+.nav-bar {
+  position: absolute; left: 0; bottom: -2px; height: 4px; border-radius: 2px;
+  background: var(--terracotta);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.topbar-right { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
+.btn-tour { background: var(--stage); }
 
 /* Odisha ikat woven strip */
 .ikat-strip {
@@ -341,7 +346,8 @@ a { color: inherit; }
   .topbar-inner { flex-wrap: wrap; gap: 0.5rem; }
   .brand-sub { display: none; }
   .nav { order: 3; flex-basis: 100%; overflow-x: auto; padding: 0 3px 4px 0; }
-  .topbar .btn-sos { margin-left: auto; }
+  .topbar-right { margin-left: auto; }
+  .btn-tour { display: none; }
   .msg { max-width: 92%; }
 }
 
@@ -359,3 +365,115 @@ a { color: inherit; }
 .side-head .who h2 { white-space: nowrap; }
 .record { flex-shrink: 0; }
 .side[aria-label='Signer'] { overflow-y: auto; } /* recording mode adds content below the camera */
+
+.auto-speak { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
+.auto-speak input { width: 22px; height: 22px; accent-color: var(--signed); }
+
+.live-retry { margin: 8px 0 0; padding: 12px 16px; border-radius: 12px; border: 2px solid currentColor; font-weight: 700; }
+
+/* ---------- Ported from the Yash branch ---------- */
+
+/* Each page fades up a little when you switch to it */
+.page-enter { animation: page-in 0.2s ease-out; }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Rolling hand sign (logo + loading screen) */
+.sign-roll { display: grid; place-items: center; animation: sign-roll 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.sign-roll-big { animation-duration: 0.22s; }
+@keyframes sign-roll { from { opacity: 0; transform: translateY(60%) scale(0.9); } to { opacity: 1; transform: none; } }
+.brand-mark { overflow: hidden; }
+
+/* Loading screen */
+.loading-screen {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% 45%, rgba(255, 251, 240, 0.8), transparent 72%),
+    linear-gradient(to right, rgba(31, 29, 26, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 29, 26, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+  animation: fade-in 0.18s ease-out;
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.loading-card { display: flex; flex-direction: column; align-items: center; gap: 1.1rem; }
+.loading-tile {
+  width: 120px; height: 120px; display: grid; place-items: center; overflow: hidden;
+  border: 3px solid var(--border); border-radius: 26px; box-shadow: 6px 6px 0 var(--border);
+  background: var(--terracotta-tint); color: var(--terracotta);
+  animation: breathe 1.5s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(1.03); } }
+.loading-name { display: flex; align-items: baseline; gap: 0.6rem; }
+.loading-name .brand-odia { font-size: 1.35rem; font-weight: 700; color: var(--terracotta); }
+.loading-name .brand-name { font-size: 1.75rem; }
+.loading-bar {
+  width: 160px; height: 6px; border-radius: 3px; border: 1.5px solid var(--border);
+  background: linear-gradient(var(--terracotta), var(--terracotta)) no-repeat left / 0% 100%, var(--surface);
+  animation: loading-fill linear forwards;
+}
+@keyframes loading-fill { to { background-size: 100% 100%, auto; } }
+
+/* Guided tour */
+.tour { position: fixed; inset: 0; z-index: 90; }
+.tour-dim { position: absolute; inset: 0; background: rgba(24, 23, 20, 0.55); }
+.tour-spot {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 4px var(--terracotta), 0 0 0 9999px rgba(24, 23, 20, 0.55);
+  transition: top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease;
+}
+.tour-card {
+  position: fixed; top: 50%; left: 50%; width: min(380px, calc(100vw - 32px));
+  padding: 1.1rem 1.2rem; display: grid; gap: 0.6rem;
+  background: var(--surface); border: 2px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-card);
+  transition: top 0.3s ease, left 0.3s ease;
+}
+.tour-card:not([style*='top']) { transform: translate(-50%, -50%); }
+.tour-card:focus { outline: none; }
+.tour-card h2 { font-size: 1.15rem; }
+.tour-card p { font-size: 0.95rem; color: var(--ink-2); }
+.tour-count { font-size: 0.78rem; font-weight: 700; color: var(--terracotta-ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.tour-dots { display: flex; gap: 6px; }
+.tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.tour-dots span.on { background: var(--terracotta); width: 20px; border-radius: 4px; }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+/* How it works */
+.how-head { justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.how-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.how-card { padding: 1.25rem 1.4rem; display: grid; gap: 0.8rem; align-content: start; }
+.how-card h2 { font-size: 1.15rem; }
+.how-card p { color: var(--ink-2); }
+.how-card.signed { border-top: 6px solid var(--signed); }
+.how-card.spoken { border-top: 6px solid var(--spoken-fill); }
+.flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.flow li { display: inline-flex; align-items: center; gap: 0.4rem; }
+.flow-arrow { color: var(--muted); font-weight: 700; }
+.status-list { display: grid; gap: 0.5rem; }
+.status-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.status-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border); background: var(--line); }
+.status-row.ok .status-dot { background: #2f8f4e; }
+.status-row.off .status-dot { background: var(--spoken-fill); }
+.status-row.down .status-dot { background: var(--sos); }
+.status-label { font-weight: 700; min-width: 11rem; }
+.status-detail { color: var(--muted); font-size: 0.88rem; }
+.credits { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; color: var(--ink-2); }
+
+/* Live conversation: the avatar signs the hearing person's reply */
+.talk-avatar { border-bottom: 2px solid var(--border); flex-shrink: 0; }
+.talk-avatar .stage-view { aspect-ratio: auto; height: clamp(170px, 27vh, 260px); border-bottom: 2px solid var(--border); }
+.reply-caption { padding: 0.6rem 1rem; display: grid; gap: 0.4rem; background: var(--surface); }
+.reply-text { font-size: 0.98rem; line-height: 1.35; }
+.reply-glosses { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.reply-label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.reply-glosses .gloss { transition: background 0.15s ease, color 0.15s ease; }
+.reply-glosses .gloss.now { background: var(--spoken-fill); color: var(--ink); border-color: var(--border); }
+.reply-glosses .msg-action { margin-left: auto; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--spoken); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+
+/* Editable sentence (signer side) */
+.sentence-edit { display: grid; gap: 0.3rem; }
+.sentence-edit label { font-size: 0.85rem; font-weight: 700; color: var(--ink-2); }
+.sentence-edit .input { font-family: var(--font-head); font-size: 1.15rem; font-weight: 700; background: var(--stage); }
+
+@media (max-width: 900px) {
+  .how-grid { grid-template-columns: 1fr; }
+}

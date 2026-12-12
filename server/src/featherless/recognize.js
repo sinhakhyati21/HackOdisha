@@ -7,7 +7,8 @@ import { cleanGloss } from './translate.js';
 export const UNKNOWN = 'UNKNOWN';
 
 const SYSTEM = `You recognise Indian Sign Language signs from text descriptions made by a hand-tracking program.
-You get a DICTIONARY (sign word -> example descriptions of that sign) and one SIGN description.
+You get a DICTIONARY of candidate words retrieved from an ISL knowledge base (word -> example descriptions)
+and one SIGN description. The examples are approximate, so look for the best overall fit.
 Pick the dictionary word whose examples best match the SIGN. The descriptions use the same fixed phrases,
 so compare them part by part: handshape and location matter most, then movement, then palm direction,
 then whether one or both hands are used. Small differences in one part are normal between people.
@@ -20,15 +21,36 @@ Reply with JSON only: {"gloss": "HELLO", "confidence": 0.8, "alternatives": ["ME
  * @param {Record<string, string[]>} dictionary  gloss -> example descriptions
  * @returns {Promise<{ gloss: string, confidence: number, alternatives: string[] }>}
  */
+// Same description + same dictionary = same answer (temperature 0), so remember recent answers.
+const CACHE_MAX = 300;
+const cache = new Map();
+
 export async function recognizeSign(description, dictionary) {
   const glosses = Object.keys(dictionary);
   if (!glosses.length) return { gloss: UNKNOWN, confidence: 0, alternatives: [] };
 
+  const key = JSON.stringify([description, dictionary]);
+  if (cache.has(key)) return { ...cache.get(key), cached: true };
+  const result = await askLlm(description, dictionary, glosses);
+  cache.set(key, result);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value); // drop the oldest
+  return result;
+}
+
+/** A tiny request that wakes the model up, so the first real sign isn't slow. */
+export async function warmUp() {
+  await generateJson({ system: 'Reply with JSON only.', prompt: 'Return {"ok": true}', maxTokens: 8, retries429: 0, timeoutMs: 15000 });
+}
+
+async function askLlm(description, dictionary, glosses) {
   const lines = glosses.map((g) => `${g}:\n${dictionary[g].map((d, i) => `  ${i + 1}) ${d}`).join('\n')}`);
   const out = await generateJson({
     system: SYSTEM,
     prompt: `DICTIONARY:\n${lines.join('\n')}\n\nSIGN: ${description}`,
     maxTokens: 80,
+    // The client already shows a guess, so don't sit through long retries: fail fast to the fallback.
+    retries429: 1,
+    timeoutMs: 8000,
   });
 
   // Only accept words that are really in the dictionary.

@@ -1,7 +1,15 @@
 // Finds where each sign starts and ends from hand motion (PLAN.md §2).
-// Feed it tracker frames; it returns { type: 'start' } and { type: 'end', frames }.
+// Feed it tracker frames; it returns { type: 'start' }, { type: 'end', frames } or { type: 'cancel' }.
 // All distances are in shoulder widths (SW), so it works at any camera distance.
+//
+// A sign ends when:
+//   1. the hands pause briefly (200 ms), or drop / leave the frame, or
+//   2. "flowing" signing: the movement slows down AND the handshape or the hand's place on
+//      the body (head / chest / low) has changed and stayed changed for a few frames.
+//      The old sign ends where the change began and the new one continues without a pause.
+//      Repeated movements (tapping twice) keep the same shape and place, so they aren't split.
 import { POSE } from './landmarks.js';
+import { handshape } from './features.js';
 
 // PLAN.md gives per-frame speeds at ~30 fps (start 0.02, end 0.008 SW/frame).
 // We use per-second values so a slow laptop (15 fps) behaves the same.
@@ -9,7 +17,9 @@ export const DEFAULTS = {
   startSpeed: 0.6, // SW/s  (0.02 SW/frame × 30)
   startFrames: 3, // speed above startSpeed for this many frames in a row
   endSpeed: 0.24, // SW/s  (0.008 SW/frame × 30)
-  endStillMs: 300, // hands slower than endSpeed this long = sign over
+  endStillMs: 200, // hands slower than endSpeed this long = sign over
+  dipRatio: 0.45, // "slowing down" = speed below this share of the sign's peak speed
+  changeFrames: 4, // a new handshape / place must hold this many frames to count
   minMs: 250, // shorter segments are ignored
   maxMs: 4000, // force an end so one long movement can't block everything
   preRoll: 4, // frames kept from just before the start (the sign's first position)
@@ -23,21 +33,39 @@ export function shoulderWidth(pose) {
   return Math.hypot(l.x - r.x, l.y - r.y) || null;
 }
 
+function shoulderY(pose) {
+  const l = pose?.[POSE.L_SHOULDER];
+  const r = pose?.[POSE.R_SHOULDER];
+  return l && r ? (l.y + r.y) / 2 : null;
+}
+
 /** Y of the "hands down" line: hips if visible, else an estimate below the shoulders. */
 function restLine(pose, sw) {
   const lh = pose?.[POSE.L_HIP];
   const rh = pose?.[POSE.R_HIP];
   if (lh && rh && lh.v > 0.5 && rh.v > 0.5) return (lh.y + rh.y) / 2;
-  const ls = pose?.[POSE.L_SHOULDER];
-  const rs = pose?.[POSE.R_SHOULDER];
-  if (ls && rs) return (ls.y + rs.y) / 2 + 1.6 * sw; // most webcams don't show the hips
-  return Infinity;
+  const sy = shoulderY(pose);
+  return sy !== null ? sy + 1.6 * sw : Infinity; // most webcams don't show the hips
 }
 
 /** Are any hands raised (visible and above the rest line)? */
 export function handsUp(frame, sw) {
   const line = restLine(frame.pose, sw);
   return [frame.right, frame.left].some((hand) => hand && hand[0].y < line);
+}
+
+/** Coarse "what the hands look like" key: handshape + place + number of hands. */
+export function poseKey(frame, sw) {
+  const hand = frame.right || frame.left;
+  if (!hand) return 'none';
+  const sy = shoulderY(frame.pose);
+  let zone = 'chest';
+  if (sy !== null && sw) {
+    const y = (hand[9].y - sy) / sw;
+    zone = y < -0.4 ? 'head' : y < 0.9 ? 'chest' : 'low';
+  }
+  const count = frame.right && frame.left ? 2 : 1;
+  return `${handshape(hand)}|${zone}|${count}`;
 }
 
 export function createSegmenter(options = {}) {
@@ -49,6 +77,10 @@ export function createSegmenter(options = {}) {
   let signing = false;
   let frames = [];
   let stillSince = null;
+  let peak = 0; // fastest speed in the current sign
+  let signKey = null; // the current sign's handshape + place
+  let candidate = null; // { key, index }: a different look that may be the next sign
+  let candidateCount = 0;
 
   function speedOf(frame) {
     if (!prev || !sw) return 0;
@@ -63,6 +95,22 @@ export function createSegmenter(options = {}) {
     return moved / sw / dt;
   }
 
+  function startSign(initial) {
+    signing = true;
+    frames = initial;
+    stillSince = null;
+    peak = 0;
+    signKey = null;
+    candidate = null;
+    candidateCount = 0;
+  }
+
+  function packageSegment(segment, reason) {
+    const ms = segment.length ? segment.at(-1).t - segment[0].t : 0;
+    if (ms < cfg.minMs) return { type: 'cancel', reason: 'too short' };
+    return { type: 'end', frames: segment, reason, ms };
+  }
+
   function finish(reason) {
     const segment = frames;
     signing = false;
@@ -70,9 +118,16 @@ export function createSegmenter(options = {}) {
     stillSince = null;
     fastCount = 0;
     recent = [];
-    const ms = segment.length ? segment.at(-1).t - segment[0].t : 0;
-    if (ms < cfg.minMs) return { type: 'cancel', reason: 'too short' };
-    return { type: 'end', frames: segment, reason, ms };
+    return packageSegment(segment, reason);
+  }
+
+  /** End the current sign where the new handshape/place began; keep signing from there. */
+  function split() {
+    const { key, index } = candidate;
+    const event = packageSegment(frames.slice(0, index), 'change');
+    startSign(frames.slice(index));
+    signKey = key;
+    return event.type === 'end' ? { ...event, continues: true } : null;
   }
 
   return {
@@ -93,9 +148,7 @@ export function createSegmenter(options = {}) {
         if (recent.length > cfg.preRoll) recent.shift();
         fastCount = up && speed > cfg.startSpeed ? fastCount + 1 : 0;
         if (fastCount >= cfg.startFrames) {
-          signing = true;
-          frames = [...recent];
-          stillSince = null;
+          startSign([...recent]);
           return { type: 'start' };
         }
         return null;
@@ -104,11 +157,35 @@ export function createSegmenter(options = {}) {
       frames.push(frame);
       if (!up) return finish('hands down');
       if (frame.t - frames[0].t > cfg.maxMs) return finish('too long');
+
+      // 1. A short pause ends the sign.
       if (speed < cfg.endSpeed) {
         stillSince ??= frame.t;
         if (frame.t - stillSince >= cfg.endStillMs) return finish('pause');
       } else {
         stillSince = null;
+      }
+
+      // 2. Flowing into the next sign: a new handshape/place that holds while the hands slow.
+      peak = Math.max(peak, speed);
+      const key = poseKey(frame, sw);
+      if (signKey === null) {
+        if (frames.length >= cfg.preRoll + 2) signKey = key; // settle on the sign's look
+        return null;
+      }
+      if (key === signKey) {
+        candidate = null;
+        candidateCount = 0;
+      } else if (candidate && candidate.key === key) {
+        candidateCount++;
+      } else {
+        candidate = { key, index: frames.length - 1 };
+        candidateCount = 1;
+      }
+      if (candidate && candidateCount >= cfg.changeFrames) {
+        const slowing = speed < Math.max(cfg.endSpeed, peak * cfg.dipRatio);
+        const longEnough = frames[candidate.index].t - frames[0].t >= cfg.minMs;
+        if (slowing && longEnough) return split();
       }
       return null;
     },
@@ -120,6 +197,10 @@ export function createSegmenter(options = {}) {
       prev = null;
       fastCount = 0;
       stillSince = null;
+      peak = 0;
+      signKey = null;
+      candidate = null;
+      candidateCount = 0;
     },
   };
 }
