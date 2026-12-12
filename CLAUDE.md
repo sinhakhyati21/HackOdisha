@@ -12,7 +12,7 @@ Guidance for Claude Code when working in this repo.
 ## Priorities (hackathon rules)
 
 - **Simple and working beats complete.** Build the Must-have features in PLAN.md §5 before anything else.
-- No database, no auth, no TypeScript migration, no heavy UI libraries, no Python service. Use `localStorage` for persistence.
+- No database, no auth, no TypeScript migration, no Python service. Use `localStorage` for persistence. UI libraries: only `framer-motion` and `lucide-react` (they come with Yash's UI); add no others.
 - Don't train or host models. Recognition = MediaPipe + text description + LLM. The fallback is nearest-match against the same recorded samples, in the browser.
 - Never add a feature listed under "Cut" in PLAN.md unless asked (e.g. the QR message card was dropped on purpose).
 - Prefer small, self-contained files and plain React state (no Redux).
@@ -21,17 +21,19 @@ Guidance for Claude Code when working in this repo.
 
 ```
 client/   React 19 + Vite 7 (port 5173). /api proxied to :5000 in dev. Hash routing (#/talk)
-  src/App.jsx            shell + nav + routes
+  src/App.jsx            shell (Yash's UI): loading buffer, navbar, hero, tabs in the URL (#/talk #/sign #/phrases #/how), chat state, emergency modal, tour
   src/api.js             all backend calls (falls back to simple rules if a route is missing)
   src/lib/router.js      tiny hash router
   src/lib/speech.js      speak() / listen(): Gnani via /api/speech when the server has GNANI_API_KEY, else (or on failure) the browser's Web Speech API; records 16 kHz WAV in the browser for Gnani
-  src/components/        Camera.jsx, Avatar.jsx (3D avatar React wrapper), Logo.jsx
+  src/components/        UI from the Yash branch, wired to our features:
+                         DeafPanel.jsx (camera + recognition + editable sentence + record mode), HearingPanel.jsx (avatar + thread + reply/mic),
+                         TextToSignView.jsx, PhrasesView.jsx, HowItWorksView.jsx, EmergencyModal.jsx (no QR: cut), GuidedTourOverlay.jsx,
+                         Navbar.jsx, LoadingBuffer.jsx, HandSignIcons.jsx; Avatar.jsx (Sign-Kit ybot wrapper; onSign reports the sign being played)
   src/avatar/SignPlayer.js  Three.js scene, loads /models/ybot.glb, plays sign keyframes
   src/avatar/signs.js    sign animations ported from Sign-Kit (4 words + A–Z + rest pose)
   src/avatar/moreSigns.js  20 more word signs built from hand shapes + positions, and gloss aliases (I→ME)
 public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
-  src/pages/             Home, Talk, Sign, Phrases
-  src/data/phrases.js    emergency + place phrases
+  src/data/islData.js    phrase groups with Odia, emergency phrases, demo test signs (Yash branch)
   src/lib/tracker.js     MediaPipe HandLandmarker + PoseLandmarker lite (lazy-loaded), point overlay
   src/lib/landmarks.js   MediaPipe point numbers + right/left hand assignment (pose wrists)
   src/lib/segmenter.js   sign start/end detection (speeds in shoulder widths per second)
@@ -50,7 +52,7 @@ server/   Express 5, ES modules (port 5000)
   src/routes/llm.js      /api/llm/status, /api/llm/text-to-gloss, /api/llm/gloss-to-text, /api/llm/analyze
   src/routes/sign.js     /api/sign/recognize { description, dictionary } → { gloss, confidence, alternatives }; /api/sign/describe { glosses } → { signs }; /api/sign/warmup
   src/routes/speech.js   /api/speech/status, /api/speech/stt (raw audio/wav body, ?lang=auto) → { text, language }, /api/speech/tts { text, lang } → audio/wav
-  src/gnani/index.js     Gnani Vachana client: Prisma v3.0 STT (English or Hindi, auto-detected), Timbre v2.5 TTS (voice Kaveri), small TTS cache
+  src/gnani/index.js     Gnani Vachana client: Prisma v3.0 STT (English or Hindi, auto-detected), Timbre v2.5 TTS (Kaveri for English, Nalini for Hindi; override with GNANI_VOICE_EN / GNANI_VOICE_HI / GNANI_VOICE_HINGLISH), small TTS cache
   src/featherless/       Featherless LLM client (client.js), translations (translate.js), AI analyze + sign recipes (analyze.js), sign matching (recognize.js), AI sign descriptions (describe.js)
 PLAN.md   build plan
 ```
@@ -75,14 +77,14 @@ npm run build                        # build client
 - **Sign dictionary:** entries come from the app's recording mode (copy the extractor's own output, 2–3 examples per sign) or from "Describe with AI" (`/api/sign/describe`: the LLM picks only from the extractor's fixed phrases and the server builds the text in the same format). Recordings are more accurate. Don't hand-write descriptions in different wording; if you change a phrase in `features.js`, update `featherless/describe.js` too.
 - **Glosses (ISL words):** uppercase tokens (`ME`, `FEVER`, `TWO`, `DAY`). `signs.json` keys and avatar animation names must use the same gloss strings.
 - **Avatar animations:** a sign is a list of keyframes; each step is `[boneName, axis, targetRadians, direction]` on the Mixamo rig (`mixamorigRightHand`, `mixamorigRightHandIndex1`, …). Add new words in `src/avatar/moreSigns.js` with `build(pose, pose, …)` (it works out directions and returns to rest); `signs.js` is generated Sign-Kit data. Words without an animation are fingerspelled automatically, unless "AI analyze" is on: then the LLM returns a recipe `{ both, parts: [{ hand, at, move }] }` and `composeSign()` in `moreSigns.js` builds it. The recipe vocabulary lives in both `analyze.js` and `moreSigns.js`; keep them in sync.
-- **Talk screen hook:** recognised signs go into `Talk.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Speak aloud) already works.
+- **Conversation hook:** recognised signs go into `DeafPanel.jsx` via `onSign({ word, confidence })`. Everything after that (word chips, sentence, Confirm & Speak) already works.
 - **Camera/mic:** require HTTPS or localhost. Always handle a denied permission with a visible message. The in-app browser pane blocks the camera; test it in Chrome/Edge.
 - **Credits:** reused code (MediaPipe, Sign-Kit, CWASA/SiGML) must keep its license and be credited in README.md.
 
 ## Design
 
-The screens follow the "ISL Translator Website Designs" PDF (Home, Live conversation, Text to sign, Phrases/Emergency). The visual style comes from the `Yash` branch: warm paper background with a faint grid, ink-black 2px borders, hard offset shadows, Odisha ikat strip under the header. Brand name: **Sanket** (ସଂକେତ).
+The UI is Yash's (the `Yash` branch): tabs Live Conversation / Text to Sign / Phrases / How It Works, a navbar with a rolling hand-sign logo, tour and Emergency button. Features his UI lacked get UI in the same style. The visual style comes from the `Yash` branch: warm paper background with a faint grid, ink-black 2px borders, hard offset shadows, Odisha ikat strip under the header. Brand name: **Sanket** (ସଂକେତ).
 
 - Fonts (Google Fonts, `client/index.html`): Inter for text, Plus Jakarta Sans for headings, Instrument Serif italic for the one accent line, JetBrains Mono for sign words (glosses), Noto Sans Oriya for ସଂକେତ. Base size 18px.
-- Colour means who is talking: teal (`--signed`) = deaf user/signed, ochre (`--spoken` for text, `--spoken-fill` for fills) = hearing person/spoken, red (`--sos`) = emergency only. Terracotta is the brand accent only (logo, active tab, headline), never for meaning. Everything else neutral. Tokens are in `client/src/index.css`.
+- Tokens are Yash's (`--terracotta`, `--teal`, `--ochre`, `--bg-stage`, `--text-muted`, … in `client/src/index.css`). Panels: deaf user = terracotta top border, hearing user / avatar = teal. Red only for emergency.
 - Accessible: large text, high contrast, 48px+ tap targets, visible focus, captions always visible, reduced motion respected.
