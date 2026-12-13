@@ -10,7 +10,7 @@ import { speak, listen, canListen } from '../lib/speech.js';
 import { go } from '../lib/router.js';
 
 const STORE = 'sanket.chat';
-const PAUSE_MS = 1500; // hands down this long -> turn words into a sentence
+const PAUSE_MS = 600; // hands down this long -> turn words into a sentence
 const SURE = 0.6; // signs below this confidence are not used in the sentence
 const RETRY_MSG = "Couldn't detect the signs. Please try again, a little slower and facing the camera.";
 

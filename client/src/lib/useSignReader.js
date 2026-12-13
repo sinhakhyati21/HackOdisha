@@ -13,21 +13,24 @@ export const CONFIDENCE_MIN = 0.6; // below this the word is shown greyed out (T
 // If the instant in-browser match is this sure AND clearly ahead of the runner-up, use it and
 // skip the LLM. (The knowledge base has ~1,000 signs, so near-ties are common: let the LLM decide.)
 const LOCAL_TRUST = 0.9;
-const LOCAL_MARGIN = 0.1;
+const LOCAL_MARGIN = 0.05; // core-vocabulary boost gives 0.06+ margin on exact matches -> instant emit!
 // Otherwise a guess this good is shown straight away (greyed out) while the LLM checks it.
 const LOCAL_GUESS = 0.6;
 const LLM_PARALLEL = 2; // LLM checks running at once (Featherless rate-limits bursts)
 let nextId = 1;
 
-// GRU sign model (trained on 20 INCLUDE signs, gru_model.ipynb). When it is loaded, every sign is its
-// guess; below GRU_TRUST the word is shown as unsure. The knowledge base + LLM run only without it.
-const GRU_TRUST = 0.75; // top probability needed to use the word in the sentence
-const GRU_MARGIN = 0.25; // and how far ahead of the second guess it must be
-const GRU_MIN_HANDS = 0.25; // share of clip frames with a hand; fewer = not a real sign for the model
-const GRU_LEAD_MS = 600; // frames kept from before the clip starts (the rest position)
-const GRU_TAIL_MS = 300; // and after it ends (hands lowering)
-const GRU_MIN_MS = 700; // shorter clips are just hands dropping after a held sign: ignored
+// Word-by-word sign → word pipeline (PLAN.md §2):
+//   MediaPipe tracker → segmenter → feature description → RAG + LLM (or local) match → onSign().
+// High-confidence GRU predictions (>= 0.85 with >= 0.30 margin) can assist, but never block
+// word-by-word segmentation or emit low-confidence guesses.
+const GRU_TRUST = 0.85;
+const GRU_MARGIN = 0.3;
+const GRU_MIN_HANDS = 0.3;
+const GRU_LEAD_MS = 450;
+const GRU_TAIL_MS = 180;
+const GRU_MIN_MS = 450;
 const HISTORY_MS = 7000;
+const DEDUPE_MS = 650;
 
 /**
  * @param {object} opts
@@ -79,10 +82,12 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
       });
     let draw = null; // tracker.drawFrame once loaded
     const segmenter = createSegmenter();
-    const clipper = createSegmenter(GRU_CLIP); // whole-sign clips for the GRU
+    const clipper = createSegmenter(GRU_CLIP); // optional whole-sign clip for high-confidence GRU boost
     const history = []; // recent tracker frames, for the GRU window
     let clipStart = 0;
     let pendingClip = null; // ended clip, waiting for its tail frames
+    let lastGruEmit = { word: '', at: 0 };
+    let lastSegEmit = { word: '', at: 0 };
     let gru = null; // the model, once loaded and labelled
     if (latest.current.mode !== 'record') {
       loadGru()
@@ -95,34 +100,25 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
         .catch((e) => console.warn('GRU model unavailable:', e.message));
     }
 
-    // One whole sign for the GRU: classify it and show the word.
+    // Optional GRU boost: only used when overwhelmingly confident; otherwise word-by-word segmenter handles it.
     const handleClip = ({ start, end, frames: clipFrames }) => {
-      if (end - start < GRU_MIN_MS) {
-        if (import.meta.env.DEV) console.info(`[GRU] ${((end - start) / 1000).toFixed(1)}s: too short, ignored`);
-        return;
-      }
+      if (!gru || end - start < GRU_MIN_MS) return;
       const frames = history.filter((f) => f.t >= start - GRU_LEAD_MS && f.t <= end + GRU_TAIL_MS);
       const verdict = classifySign(gru, frames, { trust: GRU_TRUST, margin: GRU_MARGIN, minHands: GRU_MIN_HANDS });
-      if (import.meta.env.DEV) {
-        // For checking each sign on the demo laptop: open DevTools → Console.
-        const secs = ((end - start) / 1000).toFixed(1);
-        console.info(
-          verdict
-            ? `[GRU] ${secs}s, ${frames.length} frames, ${verdict.sure ? 'USED' : 'unsure'}: ` +
-                verdict.top.map((t) => `${t.gloss} ${Math.round(t.confidence * 100)}%`).join(', ')
-            : `[GRU] ${secs}s, ${frames.length} frames: skipped (hands mostly out of view)`
-        );
-      }
-      if (!verdict) return;
+      if (!verdict || !verdict.sure) return;
+      const [best, ...rest] = verdict.top;
+      const now = frames.at(-1)?.t || performance.now();
+      if (lastSegEmit.word === best.gloss && now - lastSegEmit.at < DEDUPE_MS * 2) return;
+      if (lastGruEmit.word === best.gloss && now - lastGruEmit.at < DEDUPE_MS * 2) return;
+      lastGruEmit = { word: best.gloss, at: now };
       const text = describeSign(clipFrames)?.text || '';
       if (text) setDescription(text);
-      const [best, ...rest] = verdict.top;
       const conf = Math.round(best.confidence * 100) / 100;
       latest.current.onSign?.({
         id: nextId++,
         description: text,
         word: best.gloss,
-        confidence: verdict.sure ? conf : Math.min(CONFIDENCE_MIN - 0.01, conf),
+        confidence: conf,
         alternatives: rest.filter((r) => r.confidence >= 0.1).map((r) => r.gloss),
         source: 'gru',
       });
@@ -142,9 +138,12 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
       const local = matchLocally(sign.text, dict);
       const base = { description: sign.text, alternatives: local.alternatives || [] };
 
-      // (Used when the GRU model is not loaded, and in record mode.)
       // Sure enough: final answer, no network.
       if (local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_TRUST && local.margin >= LOCAL_MARGIN) {
+        const now = frames.at(-1)?.t || performance.now();
+        if (lastSegEmit.word === local.gloss && now - lastSegEmit.at < DEDUPE_MS) return;
+        if (lastGruEmit.word === local.gloss && now - lastGruEmit.at < DEDUPE_MS * 2) return;
+        lastSegEmit = { word: local.gloss, at: now };
         emit?.({ id: nextId++, ...base, word: local.gloss, confidence: local.confidence, source: 'local' });
         return;
       }
@@ -216,25 +215,28 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
               while (history.length && history[0].t < frame.t - HISTORY_MS) history.shift();
               const clip = clipper.push(frame);
               const event = segmenter.push(frame);
+
+              // Always run word-by-word segmentation so multi-word signing is cleanly split.
+              if (event?.type === 'start') {
+                setStatus('Signing…');
+              } else if (event) {
+                if (!event.continues) setStatus('Watching for signs');
+                if (event.type === 'end') handleSegment(event.frames);
+              }
+
+              // Optional high-confidence GRU check on whole clips (never blocks word-by-word path).
               if (gru && latest.current.mode !== 'record') {
-                // Model path: whole clips, classified once their tail frames are in.
-                if (pendingClip && (clip?.type === 'end' || frame.t >= pendingClip.end + GRU_TAIL_MS)) {
-                  handleClip(pendingClip);
+                if (pendingClip && (clip?.type === 'start' || clip?.type === 'end' || frame.t >= pendingClip.end + GRU_TAIL_MS)) {
+                  const cappedEnd = clip?.type === 'start' ? Math.min(frame.t, pendingClip.end + GRU_TAIL_MS) : pendingClip.end;
+                  handleClip({ ...pendingClip, end: cappedEnd });
                   pendingClip = null;
                 }
                 if (clip?.type === 'start') {
                   clipStart = frame.t;
-                  setStatus('Signing…');
                 } else if (clip?.type === 'end') {
-                  pendingClip = { start: clipStart, end: frame.t, frames: clip.frames };
-                  setStatus('Watching for signs');
-                } else if (clip) setStatus('Watching for signs');
-              } else if (event?.type === 'start') {
-                setStatus('Signing…');
-              } else if (event) {
-                // `continues`: the signer flowed straight into the next sign
-                if (!event.continues) setStatus('Watching for signs');
-                if (event.type === 'end') handleSegment(event.frames);
+                  const trueStart = clip.frames?.[0]?.t ?? clipStart;
+                  pendingClip = { start: trueStart, end: frame.t, frames: clip.frames };
+                }
               }
             }
           }

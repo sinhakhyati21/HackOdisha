@@ -93,10 +93,23 @@ class Tracker {
     const pose = poseRes.landmarks?.[0] ? toPixels(poseRes.landmarks[0], w, h) : null;
     const hands = (handRes.landmarks || []).map((lm) => toPixels(lm, w, h));
     const labels = (handRes.handedness || []).map((c) => c?.[0]?.categoryName);
-    // `raw`: MediaPipe's own output (0–1 coordinates, its Left/Right labels) for the GRU model,
-    // which was trained on exactly that (lib/gruFeatures.js).
-    const raw = { pose: poseRes.landmarks?.[0] || null, hands: (handRes.landmarks || []).map((points, i) => ({ label: labels[i], points })) };
-    return { t: now, w, h, pose, raw, ...assignHands(hands, labels, pose) };
+    const assigned = assignHands(hands, labels, pose);
+
+    // Build `raw` with pose-wrist-corrected Left/Right labels so the GRU model
+    // receives consistent hand slots even when MediaPipe's raw handedness flickers.
+    const rawHands = (handRes.landmarks || []).map((points, i) => {
+      const pxHand = hands[i];
+      const correctedLabel =
+        pxHand && assigned.left === pxHand
+          ? 'Left'
+          : pxHand && assigned.right === pxHand
+            ? 'Right'
+            : labels[i];
+      return { label: correctedLabel, points };
+    });
+
+    const raw = { pose: poseRes.landmarks?.[0] || null, hands: rawHands };
+    return { t: now, w, h, pose, raw, ...assigned };
   }
 }
 

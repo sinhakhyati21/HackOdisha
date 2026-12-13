@@ -1,4 +1,12 @@
 {
+  "DOCTOR": [
+    "Right hand: flat hand, all fingers open, palm facing body, at chest, held still. Left hand: not visible.",
+    "Both hands, symmetric. Right hand: flat hand, all fingers open, palm facing body, at chest, moves outward. Left hand: flat hand, all fingers open, palm facing body, at chest, moves outward."
+  ],
+  "FEVER": [
+    "Right hand: flat hand, all fingers open, palm facing body, at forehead, held still. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing inward, at forehead, held still. Left hand: not visible."
+  ],
   "GOOD": [
     "Right hand: fist, thumb out, palm facing camera, at chest, moves up. Left hand: not visible.",
     "Right hand: fist, thumb out, palm facing camera, at chest, moves down and back. Left hand: not visible."
@@ -6,21 +14,62 @@
   "HELLO": [
     "Right hand: flat hand, all fingers open, palm facing camera, at face, moves outward, repeated twice. Left hand: not visible.",
     "Right hand: flat hand, all fingers open, palm facing camera, at face, to the side, moves outward and back. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing camera, at forehead, moves outward. Left hand: not visible.",
     "Right hand: flat hand, all fingers open, palm facing camera, at chin, moves up. Left hand: not visible."
   ],
+  "HELP": [
+    "Both hands, symmetric. Right hand: fist, palm facing inward, at chest, moves up. Left hand: flat hand, all fingers open, palm up, at chest, moves up.",
+    "Both hands, symmetric. Right hand: fist, thumb out, palm facing camera, at chest, moves up. Left hand: flat hand, all fingers open, palm up, at chest, held still."
+  ],
   "ME": [
+    "Right hand: index open, palm facing body, at chest, moves inward. Left hand: not visible.",
     "Right hand: index open, palm facing camera, at chest, moves down. Left hand: not visible.",
     "Right hand: index open, palm facing camera, at chest, moves up. Left hand: not visible.",
     "Right hand: thumb+index open, palm facing camera, at chest, moves up. Left hand: not visible."
+  ],
+  "NAMASTE": [
+    "Both hands, symmetric, touching. Right hand: flat hand, all fingers open, palm facing inward, at chest, held still. Left hand: flat hand, all fingers open, palm facing inward, at chest, held still."
+  ],
+  "NO": [
+    "Right hand: index open, palm facing camera, at face, moves outward, repeated twice. Left hand: not visible.",
+    "Right hand: index+middle open, palm facing camera, at chest, moves inward. Left hand: not visible."
+  ],
+  "PAIN": [
+    "Both hands, symmetric. Right hand: index open, palm facing inward, at chest, moves inward, repeated twice. Left hand: index open, palm facing inward, at chest, moves inward, repeated twice."
+  ],
+  "PLEASE": [
+    "Right hand: flat hand, all fingers open, palm facing body, at chest, moves in a circle. Left hand: not visible."
+  ],
+  "SORRY": [
+    "Right hand: fist, palm facing body, at chest, moves in a circle. Left hand: not visible."
+  ],
+  "THANK_YOU": [
+    "Right hand: flat hand, all fingers open, palm facing body, at chin, moves outward. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm up, at chin, moves outward. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing body, at chin, moves down. Left hand: not visible.",
+    "Right hand: flat hand, thumb in, palm facing body, at chin, moves outward. Left hand: not visible."
   ],
   "TWO": [
     "Right hand: index+middle open, palm facing camera, at chest, moves up. Left hand: not visible.",
     "Right hand: index+middle open, palm facing camera, at chest, moves outward, repeated twice. Left hand: not visible.",
     "Right hand: thumb+index+middle open, palm facing camera, at chest, moves up. Left hand: not visible."
   ],
+  "WATER": [
+    "Right hand: flat hand, thumb in, palm facing body, at chin, moves inward. Left hand: not visible.",
+    "Right hand: thumb+index+middle open, palm facing body, at chin, held still. Left hand: not visible."
+  ],
+  "WELCOME": [
+    "Right hand: flat hand, all fingers open, palm up, at chest, moves inward. Left hand: not visible.",
+    "Right hand: flat hand, all fingers open, palm facing body, at chest, moves toward body. Left hand: not visible.",
+    "Both hands, symmetric. Right hand: flat hand, all fingers open, palm up, at chest, moves inward. Left hand: flat hand, all fingers open, palm up, at chest, moves inward."
+  ],
   "YES": [
     "Right hand: fist, palm facing camera, at chest, moves down, repeated twice. Left hand: not visible.",
     "Right hand: fist, palm facing camera, at chest, moves down and back. Left hand: not visible.",
     "Right hand: fist, palm facing camera, at chest, moves up. Left hand: not visible."
+  ],
+  "YOU": [
+    "Right hand: index open, palm facing camera, at chest, moves outward. Left hand: not visible.",
+    "Right hand: index open, palm down, at chest, moves outward. Left hand: not visible."
   ]
 }

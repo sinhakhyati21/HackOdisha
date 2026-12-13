@@ -84,17 +84,31 @@ export function createSegmenter(options = {}) {
   let candidate = null; // { key, index }: a different look that may be the next sign
   let candidateCount = 0;
 
-  function speedOf(frame) {
-    if (!prev || !sw) return 0;
+  function fallbackSw(frame) {
+    const hand = frame.right || frame.left;
+    if (hand?.[0] && hand?.[9]) {
+      const palm = Math.hypot(hand[9].x - hand[0].x, hand[9].y - hand[0].y);
+      if (palm > 5) return palm * 2.8;
+    }
+    return frame.w ? frame.w * 0.35 : null;
+  }
+
+  function speedOf(frame, activeSw) {
+    if (!prev || !activeSw) return 0;
     const dt = (frame.t - prev.t) / 1000;
     if (dt <= 0) return 0;
     let moved = 0;
     for (const side of ['right', 'left']) {
       const a = prev[side];
       const b = frame[side];
-      if (a && b) moved = Math.max(moved, Math.hypot(b[0].x - a[0].x, b[0].y - a[0].y));
+      if (a && b) {
+        moved = Math.max(moved, Math.hypot(b[0].x - a[0].x, b[0].y - a[0].y));
+        // Include fingertip articulation so finger-only signs aren't prematurely ended
+        if (a[8] && b[8]) moved = Math.max(moved, Math.hypot(b[8].x - a[8].x, b[8].y - a[8].y) * 0.7);
+        if (a[12] && b[12]) moved = Math.max(moved, Math.hypot(b[12].x - a[12].x, b[12].y - a[12].y) * 0.7);
+      }
     }
-    return moved / sw / dt;
+    return moved / activeSw / dt;
   }
 
   function startSign(initial) {
@@ -142,7 +156,8 @@ export function createSegmenter(options = {}) {
     push(frame) {
       const measured = shoulderWidth(frame.pose);
       if (measured) sw = sw ? sw * 0.8 + measured * 0.2 : measured;
-      const speed = speedOf(frame);
+      const activeSw = sw || fallbackSw(frame);
+      const speed = speedOf(frame, activeSw);
       prev = frame;
       const up = sw ? handsUp(frame, sw) : Boolean(frame.right || frame.left);
 
