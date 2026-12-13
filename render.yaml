@@ -1,0 +1,19 @@
+# Render blueprint: one web service runs the API and serves the built React app (HTTPS, needed for camera/mic).
+# Render → New → Blueprint → pick this repo. Then fill in the secret keys in the service's Environment tab.
+services:
+  - type: web
+    name: sanket
+    runtime: node
+    plan: free
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/llm/status
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: LLM_MODEL
+        value: Qwen/Qwen2.5-7B-Instruct
+      - key: FEATHERLESS_API_KEY
+        sync: false
+      - key: GNANI_API_KEY
+        sync: false
