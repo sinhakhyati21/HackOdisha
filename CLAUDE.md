@@ -13,7 +13,7 @@ Guidance for Claude Code when working in this repo.
 
 - **Simple and working beats complete.** Build the Must-have features in PLAN.md §5 before anything else.
 - No database, no auth, no TypeScript migration, no Python service. Use `localStorage` for persistence. UI libraries: only `framer-motion` and `lucide-react` (they come with Yash's UI); add no others.
-- Don't train or host models. Recognition = MediaPipe + text description + LLM. The fallback is nearest-match against the same recorded samples, in the browser.
+- Don't host models on a server. Recognition = (1) the team's GRU model (20 INCLUDE signs, trained in `gru_model.ipynb`) run in the browser in plain JS, used only when confident, else (2) MediaPipe text description + knowledge base + LLM. The fallback is nearest-match in the browser.
 - Never add a feature listed under "Cut" in PLAN.md unless asked (e.g. the QR message card was dropped on purpose).
 - Prefer small, self-contained files and plain React state (no Redux).
 
@@ -40,7 +40,11 @@ public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
   src/lib/features.js    points → text description
   src/lib/matcher.js     in-browser backup recogniser (phrase overlap with signs.json)
   src/lib/dictionary.js  signs.json + recordings saved in localStorage
-  src/lib/useSignReader.js  hook: camera → tracker → segmenter → description → /api/sign/recognize → onSign
+  src/lib/useSignReader.js  hook: camera → tracker → segmenter → GRU (if sure) or description → /api/sign/recognize → onSign
+  src/lib/gru.js         GRU sign model in plain JS (Keras 3 GRU maths, verified against Keras); weights in public/models/gru/model.json
+  src/lib/gruFeatures.js 40×258 model input exactly as the notebook (cell 15), 16:9 correction, classifySign() with confidence gating, GRU_CLIP (whole-sign clips: hands up → hands down, like the training videos)
+  public/models/gru/     model.json (exported by client/scripts/export-gru-weights.py) + labels.json (the notebook's id_to_label: 20 INCLUDE sign names; labelToGloss maps I→ME, big large→BIG, small little→SMALL)
+  client/scripts/eval-gru.mjs  accuracy + threshold table on the notebook's X_test/y_test
   src/components/RecordPanel.jsx  recording mode (#/talk?record=1, always shown in dev)
   src/data/signs.json    team recordings (gloss → example descriptions), filled from recording mode
   src/data/isl-kb-notation.json  RAG knowledge base: ~770 ISL signs converted from HamNoSys (text_to_isl, GPL-2.0) by server/scripts/build-isl-kb.mjs

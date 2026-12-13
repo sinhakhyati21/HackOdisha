@@ -23,6 +23,7 @@ export const DEFAULTS = {
   minMs: 250, // shorter segments are ignored
   maxMs: 4000, // force an end so one long movement can't block everything
   preRoll: 4, // frames kept from just before the start (the sign's first position)
+  downMs: 0, // hands down / out of frame this long = sign over (0 = at once)
 };
 
 /** Shoulder width in pixels, or null if the shoulders aren't visible. */
@@ -77,6 +78,7 @@ export function createSegmenter(options = {}) {
   let signing = false;
   let frames = [];
   let stillSince = null;
+  let downSince = null;
   let peak = 0; // fastest speed in the current sign
   let signKey = null; // the current sign's handshape + place
   let candidate = null; // { key, index }: a different look that may be the next sign
@@ -99,6 +101,7 @@ export function createSegmenter(options = {}) {
     signing = true;
     frames = initial;
     stillSince = null;
+    downSince = null;
     peak = 0;
     signKey = null;
     candidate = null;
@@ -155,7 +158,11 @@ export function createSegmenter(options = {}) {
       }
 
       frames.push(frame);
-      if (!up) return finish('hands down');
+      if (up) downSince = null;
+      else {
+        downSince ??= frame.t;
+        if (frame.t - downSince >= cfg.downMs) return finish('hands down');
+      }
       if (frame.t - frames[0].t > cfg.maxMs) return finish('too long');
 
       // 1. A short pause ends the sign.
