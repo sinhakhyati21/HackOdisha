@@ -260,16 +260,8 @@ export default function Talk({ query = new URLSearchParams() }) {
           )}
 
           <div className="live-meta">
-            <span className="confidence">{avg !== null ? `${avg}% sure` : 'Sign word by word'}</span>
+            <span className="confidence">Sign word by word</span>
             <div className="row">
-              {import.meta.env.DEV && (
-                <button className="btn btn-ghost" onClick={() => onSign({ ...DEMO_SIGNS[words.length % DEMO_SIGNS.length], id: `demo-${Date.now()}` })}>
-                  Add test sign
-                </button>
-              )}
-              {words.length > 0 && (
-                <button className="btn btn-ghost" onClick={() => { setWords([]); setSentence(''); }}>Clear</button>
-              )}
               <label className="auto-speak">
                 <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
                 Speak automatically
