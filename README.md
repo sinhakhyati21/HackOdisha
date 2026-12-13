@@ -9,51 +9,89 @@ browser: no special hardware, no app install.
 
 ---
 
-## The problem
+## 📌 Executive Summary
 
-India has millions of deaf people and only a few hundred certified ISL interpreters. At a hospital
-desk, a bank counter or a police station, a deaf person usually has to write notes or wait for help.
-Most sign language tools are one-way, built for American Sign Language, or need expensive hardware.
+Most conversations between a deaf person and a hearing person in India still need an interpreter, and there are very few of them. The 2011 Census counted about 50 lakh deaf people in India ([ISLRTC](https://islrtc.nic.in/?p=7439)), and the National Association of the Deaf estimates about 18 million ([WGBH](https://www.wgbh.org/news/education-news/2018-01-14/a-mom-fights-to-get-an-education-for-her-deaf-daughters)). Against that, ISLRTC reported only 310 certified interpreters in 2018 ([Devex](https://www.devex.com/news/deaf-and-hearing-impaired-indians-push-for-official-sign-language-recognition-93911)). At a hospital desk, a bank counter or a police station, a deaf person usually has to write notes or wait for help.
 
-## Our solution
+Writing is not a real substitute: for many deaf people, Indian Sign Language (ISL) is their first language, with its own grammar, and written English or Hindi is a second language. Most existing tools are built for American Sign Language, work in one direction only, or need special hardware.
 
-Sanket puts both people in one conversation on one screen:
+**Sanket** puts both people in one conversation on one screen:
 
 | Deaf user → hearing user | Hearing user → deaf user |
-| --- | --- |
+| :--- | :--- |
 | Sign to the webcam | Speak (English or Hindi) or type |
 | Hands and body are tracked in the browser | Speech is turned into text |
 | Each sign is recognised as an ISL word | The AI reorders the sentence into ISL word order |
 | The AI turns the words into an English sentence | A 3D avatar signs each word |
 | The sentence is shown and spoken aloud | Unknown words are fingerspelled letter by letter |
 
-## Features
+---
 
-- **Live conversation** (`#/talk`): the deaf user signs to the camera and recognised words build a
-  sentence that can be edited and spoken aloud (or spoken automatically). The hearing person replies
-  by speaking or typing, and **Watch in ISL** on any reply opens it on the avatar. Both sides share
-  one chat thread.
-- **Sign recognition in the browser**: MediaPipe hand and body tracking, automatic cutting of the
-  video into single signs, and a GRU neural network trained by the team on 20 signs from the
-  INCLUDE dataset, run in plain JavaScript.
-- **Knowledge-base fallback**: when the model isn't sure, the sign is described in words and
-  matched against ~770 ISL signs plus AI-described common words (retrieval + LLM).
-- **Text to sign** (`#/sign`): say or type any sentence and watch the avatar sign it, with an
-  optional **AI analyze** mode that builds signs for words the avatar has no animation for.
-- **Phrases** (`#/phrases`): ready-made sentences for the hospital, bank, railway station and
-  police station, each spoken aloud with one tap.
-- **Emergency button** (in the header): urgent phrases such as "I need medical help" and
-  "Please call the police", one tap away.
-- **Indian voices**: Gnani speech-to-text (English and Hindi, detected automatically) and
-  text-to-speech, with the browser's own speech as a fallback.
-- **Recording mode** (`#/talk?record=1`): the team can record their own examples of a sign to
-  improve accuracy.
-- **Accessible design**: large text, high contrast, 48px+ tap targets, visible focus, captions
-  always visible, reduced motion respected.
+## 🛡️ Our Core USP: Two-Way, In-Browser and Private
 
-## How it works
+What makes Sanket different:
 
-### Sign → text → voice
+1. **Two-way in one conversation.** Sign to voice and voice to sign share one chat thread.
+2. **Built for ISL.** A sign model trained on the INCLUDE ISL dataset, plus a knowledge base of about 770 ISL signs.
+3. **No video leaves the device.** Tracking and sign recognition run in the browser; only words and short text descriptions reach the server.
+4. **No install, no special hardware.** A laptop webcam and Chrome or Edge are enough.
+
+---
+
+## 🏛️ System Architecture
+
+Sanket is a React client and an Express server deployed as **one web service**: Express serves the built app and the API from the same HTTPS address, which the camera and microphone need.
+
+```mermaid
+flowchart TD
+    subgraph Browser["Browser (React 19 + Vite)"]
+        Cam["Webcam"]
+        Track["MediaPipe Hand + Pose\n(tracker.js)"]
+        Clip["Sign segmenter /\nwhole-sign clips"]
+        GRU["GRU model in plain JS\n(gru.js, 20 INCLUDE signs)"]
+        KB["Knowledge-base matcher\n(~770 ISL signs)"]
+        Chat["Conversation thread"]
+        Avatar["Three.js avatar\n(Sign-Kit ybot)"]
+        Mic["Microphone"]
+    end
+
+    subgraph Server["Express 5 server (Render)"]
+        LLM["/api/llm\ntext-to-gloss · gloss-to-text · analyze"]
+        Sign["/api/sign\nrecognize · describe · warmup"]
+        Speech["/api/speech\nstt · tts"]
+    end
+
+    subgraph External["External services"]
+        Feather["Featherless AI\n(Qwen2.5-7B-Instruct)"]
+        Gnani["Gnani Vachana\n(Prisma STT, Timbre TTS)"]
+    end
+
+    Cam --> Track --> Clip
+    Clip -->|confident| GRU --> Chat
+    Clip -->|not sure| KB --> Sign
+    Sign --> Feather
+    Chat -->|sign words| LLM --> Feather
+    LLM -->|sentence| Speech --> Gnani
+    Mic -->|16 kHz WAV| Speech
+    Speech -->|text| LLM
+    LLM -->|ISL glosses| Avatar
+```
+
+---
+
+## 🚀 Key Features & Detailed Breakdown
+
+### 1. Live Conversation (`#/talk`)
+The deaf user signs to the camera; recognised words build a sentence that can be edited and spoken aloud, or spoken automatically. The hearing person replies by speaking or typing.
+
+* **Word chips:** each recognised sign appears as a word that the signer can check before speaking.
+* **Watch in ISL:** any reply from the hearing person can be played on the avatar.
+* **Save chat / Clear:** keep or reset the shared thread.
+
+---
+
+### 2. Sign Recognition in the Browser
+Recognition runs entirely on the user's device:
 
 ```
 Webcam
@@ -68,7 +106,35 @@ Sign words (ME SICK YESTERDAY)
        └─ Text to speech (Gnani or browser)
 ```
 
-### Voice → sign
+* **GRU model in plain JavaScript:** trained by the team in Keras on 20 signs from the INCLUDE dataset and re-implemented in JavaScript. It matches Keras to within 0.0000001, takes about 16 ms per sign, and the weights are 0.4 MB.
+* **Same input as training:** 40 frames × 258 values (pose centred on the shoulders and scaled by shoulder width, hands relative to the wrist), with corrections for webcam aspect ratio and mirroring.
+* **Whole-sign clips:** the model gets a complete sign (with 0.6 s before and 0.3 s after), like its training videos, so two-part signs such as *Good morning* are not cut in half.
+* **Confidence gating:** a word is used only when the model is at least 75% sure and 25 points ahead of its second guess; otherwise it is shown greyed out with "Did you mean" choices.
+
+**Signs the GRU model knows:**
+
+| | | | | |
+| :--- | :--- | :--- | :--- | :--- |
+| HAPPY | I / ME | YOU | WE | HELLO |
+| HOW ARE YOU | ALRIGHT | GOOD MORNING | GOOD AFTERNOON | GOOD EVENING |
+| GOOD NIGHT | THANK YOU | BIG | SMALL | SLOW |
+| FAST | HOT | COLD | SICK | HEALTHY |
+
+---
+
+### 3. Knowledge-Base Fallback (RAG)
+When the model is not sure, the sign is described in words (handshape, place on the body, movement, palm direction) and matched against about 770 ISL signs converted from HamNoSys notation, plus AI-described common words.
+
+* **Retrieval in the browser:** the 15 closest signs, weighted by handshape, location, movement and palm.
+* **LLM decides:** it picks one of those signs or answers `UNKNOWN`; one request per sign, never per frame.
+* **"Couldn't detect, try again":** shown when the signs do not form a sensible sentence, instead of a made-up one.
+
+---
+
+### 4. Text to Sign with a 3D Avatar (`#/sign`)
+Say or type any sentence and watch the avatar sign it.
+
+**Voice → sign:**
 
 ```
 Microphone
@@ -78,19 +144,66 @@ Microphone
                (optional "AI analyze": the LLM describes how to make the sign and the avatar builds it)
 ```
 
-Design choices:
+* **ISL word order:** the AI rearranges English or Hindi into ISL glosses.
+* **Avatar signs:** animations from Sign-Kit plus 20 more word signs built from hand shapes and positions.
+* **Replay, Slower, Speak aloud** controls.
 
-- **No video leaves the device.** Tracking runs in the browser; only short text descriptions of a
-  sign are sent to the AI, one request per sign, never per frame.
-- **Distances are measured in shoulder widths**, so recognition works at any distance from the camera.
-- **Every AI step has a fallback.** If the LLM or speech service is down, the app uses in-browser
-  matching, simple rules and the browser's own speech, and shows a note.
-- **API keys stay on the server.** Every LLM and speech call goes through the Express backend.
+---
 
-## Tech stack
+### 5. Phrases & Emergency (`#/phrases`)
+* **Phrases by place:** Hospital, Bank, Railway station and Police station, each shown and spoken with one tap.
+* **Emergency button** (in the header): "I need medical help.", "Please call my family.", "Please call the police." and "I am deaf. Please write it down.", shown full screen and spoken aloud.
+
+---
+
+### 6. Indian Voices
+* **Speech to text:** Gnani Prisma detects English or Hindi automatically. The browser records 16 kHz WAV audio for it.
+* **Text to speech:** Gnani Timbre with a separate Indian voice per language (Kaveri for English, Nalini for Hindi).
+* **Fallback:** the browser's own speech when no Gnani key is set or a call fails.
+
+---
+
+### 7. Recording Mode (`#/talk?record=1`)
+The team can record their own examples of a sign to improve recognition accuracy.
+
+---
+
+### 8. Every AI Step Has a Fallback
+If the LLM or speech service is down, the app uses in-browser matching, simple rules and the browser's own speech, and shows a note. Every LLM and speech call goes through Express, so API keys stay on the server.
+
+---
+
+## 🎨 Design System & Visual Identity
+
+* **Look:** warm paper background with a faint grid, ink-black 2px borders, hard offset shadows, and an Odisha ikat strip under the header.
+* **Colours:** terracotta for the deaf user's panel, teal for the hearing user and avatar, red only for emergency.
+* **Fonts:** Inter (text), Plus Jakarta Sans (headings), Instrument Serif italic (accent line), JetBrains Mono (sign words) and Noto Sans Oriya (ସଂକେତ).
+* **Accessible:** large text, high contrast, 48px+ tap targets, visible focus, captions always visible, reduced motion respected.
+
+---
+
+## 🔌 API Reference
+
+| Method | Path | Body → Response |
+| :--- | :--- | :--- |
+| GET | `/api/health` | health check |
+| GET | `/api/llm/status` | whether the LLM is configured |
+| POST | `/api/llm/text-to-gloss` | `{ text }` → ISL glosses |
+| POST | `/api/llm/gloss-to-text` | `{ glosses }` → English sentence |
+| POST | `/api/llm/analyze` | words → sign recipes for the avatar |
+| POST | `/api/sign/recognize` | `{ description, dictionary }` → `{ gloss, confidence, alternatives }` |
+| POST | `/api/sign/describe` | `{ glosses }` → `{ signs }` (AI descriptions) |
+| POST | `/api/sign/warmup` | warms up the LLM |
+| GET | `/api/speech/status` | whether Gnani is configured |
+| POST | `/api/speech/stt` | WAV audio → `{ text, language }` |
+| POST | `/api/speech/tts` | `{ text, lang }` → WAV audio |
+
+---
+
+## 🧰 Tech Stack
 
 | Area | Technology |
-| --- | --- |
+| :--- | :--- |
 | Frontend | React 19, Vite 7, framer-motion, hash routing |
 | Hand and body tracking | MediaPipe Tasks Vision (Hand Landmarker + Pose Landmarker lite) |
 | Sign model | GRU trained in Keras on the INCLUDE ISL dataset, run in plain JavaScript |
@@ -100,10 +213,15 @@ Design choices:
 | Speech | Gnani Vachana (Prisma STT, Timbre TTS), Web Speech API fallback |
 | Hosting | Render (one web service serves the API and the built app over HTTPS) |
 
-## Getting started
+---
 
-Requirements: **Node.js 22.9 or newer**, and **Chrome or Edge** (camera and microphone need
-`localhost` or HTTPS).
+## 💻 Local Development & Quick Start
+
+### Prerequisites
+* **Node.js 22.9 or newer**
+* **Chrome or Edge** (camera and microphone need `localhost` or HTTPS)
+
+### Installation Steps
 
 ```bash
 git clone https://github.com/sinhakhyati21/HackOdisha.git
@@ -115,8 +233,55 @@ npm run dev                          # API on :5000, app on :5173
 
 Open <http://localhost:5173>.
 
-### Environment variables (`server/.env`)
+### Useful Commands
 
+```bash
+npm run build                     # build the client into client/dist
+npm start                         # production: Express serves the API and client/dist
+npm test --prefix client          # logic tests (segmenter, features, matcher, GRU)
+npm run models --prefix client    # save MediaPipe models locally (for offline venues)
+npm run build:ai-kb               # let the LLM describe common words for the knowledge base
+node client/scripts/eval-gru.mjs X_test.npy y_test.npy  # GRU accuracy on the notebook's test set
+```
+
+### Using the App
+1. Open **Live conversation** and allow the camera.
+2. **Deaf user:** sign one word, lower your hands, then sign the next. Recognised words build a sentence; edit it if needed and press **Speak aloud**.
+3. **Hearing user:** press **Speak** and talk, or type a reply. Press **Watch in ISL** on the reply to see the avatar sign it.
+4. Use **Phrases** for quick common sentences and **Emergency** for urgent ones.
+
+---
+
+## 🧪 Testing & Verification
+
+The client has a `node:test` suite with synthetic tracking frames. It covers the feature extractor, segmenter, matcher and knowledge-base retrieval, audio encoding, and the GRU model, which is checked against Keras and the training notebook's Python feature code.
+
+```bash
+npm test --prefix client
+```
+
+### Test Suite Summary
+```text
+✔ Feature extractor: handshape, palm direction, location, movement, sign descriptions
+✔ Segmenter: one sign between pauses, hands dropping, flowing signs, repeated movements
+✔ Hand assignment from pose wrists
+✔ Local matcher and top-15 knowledge-base retrieval
+✔ Speech: 48 kHz → 16 kHz WAV encoding, Hindi / English detection
+✔ GRU in JavaScript gives the same probabilities as Keras
+✔ GRU features match the notebook's Python code
+✔ Confidence gating and whole-sign clips
+✔ Webcam normalization with hips out of frame
+
+ℹ tests 23
+ℹ pass 23
+ℹ fail 0
+```
+
+---
+
+## 🔒 Environment Variables
+
+### Server Configuration (`server/.env`)
 | Key | Needed? | What it does |
 | --- | --- | --- |
 | `FEATHERLESS_API_KEY` | Recommended | LLM for recognition, sentence building and ISL word order |
@@ -126,45 +291,22 @@ Open <http://localhost:5173>.
 | `GNANI_VOICE_EN`, `GNANI_VOICE_HI`, `GNANI_VOICE_HINGLISH` | Optional | Override the Timbre voices |
 | `PORT`, `CLIENT_ORIGIN` | Optional | Server port and allowed origin |
 
-The app runs without any keys: recognition falls back to in-browser matching and speech to the
-browser's own voice.
+The app runs without any keys: recognition falls back to in-browser matching and speech to the browser's own voice. Keys live only in `server/.env` (never in `client/`).
 
-### Useful commands
+---
 
-```bash
-npm run dev                       # run server + client for development
-npm run build                     # build the client into client/dist
-npm start                         # production: Express serves the API and client/dist
-npm test --prefix client          # logic tests (segmenter, features, matcher, GRU)
-npm run models --prefix client    # save MediaPipe models locally (for offline venues)
-npm run build:ai-kb               # let the LLM describe common words for the knowledge base
-node client/scripts/eval-gru.mjs X_test.npy y_test.npy  # GRU accuracy on the notebook's test set
-```
-
-### Deploying (Render)
+## 🚢 Deployment (Render)
 
 The app is deployed on [Render](https://render.com) as a single web service, set up by `render.yaml`:
 
 1. Render → **New → Blueprint** → pick this repo.
 2. In the service's **Environment** tab, add `FEATHERLESS_API_KEY` and `GNANI_API_KEY`.
 
-Render runs `npm run install:all && npm run build`, then `npm start`, and checks
-`/api/llm/status` for health. Render provides HTTPS, which the camera and microphone need.
+Render runs `npm run install:all && npm run build`, then `npm start`, and checks `/api/llm/status` for health. Render provides HTTPS, which the camera and microphone need.
 
-## Using the app
+---
 
-1. Open **Live conversation** and allow the camera.
-2. **Deaf user:** sign one word, lower your hands, then sign the next. Recognised words build a
-   sentence; edit it if needed and press **Speak aloud**.
-3. **Hearing user:** press **Speak** and talk, or type a reply. Press **Watch in ISL** on the reply
-   to see the avatar sign it.
-4. Use **Phrases** for quick common sentences and **Emergency** for urgent ones.
-
-Signs the GRU model knows: HAPPY, I/ME, YOU, WE, HELLO, HOW ARE YOU, ALRIGHT, GOOD MORNING,
-GOOD AFTERNOON, GOOD EVENING, GOOD NIGHT, THANK YOU, BIG, SMALL, SLOW, FAST, HOT, COLD, SICK,
-HEALTHY. Other signs go through the knowledge base and the LLM.
-
-## Project structure
+## 📂 Project Structure
 
 ```
 client/                      React + Vite app
@@ -195,48 +337,21 @@ server/                      Express API
 render.yaml                  Render deployment
 ```
 
-## API
+---
 
-| Method | Path | Body → Response |
-| --- | --- | --- |
-| GET | `/api/health` | health check |
-| GET | `/api/llm/status` | whether the LLM is configured |
-| POST | `/api/llm/text-to-gloss` | `{ text }` → ISL glosses |
-| POST | `/api/llm/gloss-to-text` | `{ glosses }` → English sentence |
-| POST | `/api/llm/analyze` | words → sign recipes for the avatar |
-| POST | `/api/sign/recognize` | `{ description, dictionary }` → `{ gloss, confidence, alternatives }` |
-| POST | `/api/sign/describe` | `{ glosses }` → `{ signs }` (AI descriptions) |
-| POST | `/api/sign/warmup` | warms up the LLM |
-| GET | `/api/speech/status` | whether Gnani is configured |
-| POST | `/api/speech/stt` | WAV audio → `{ text, language }` |
-| POST | `/api/speech/tts` | `{ text, lang }` → WAV audio |
+## ⚠️ Limitations & Next Steps
 
-## Limitations and next steps
+* The GRU model knows 20 signs; other signs depend on the knowledge base and the LLM, which is less accurate.
+* The model scored about 81% on test clips from the same signers it was trained on; accuracy is lower with a new signer on a laptop webcam.
+* The knowledge base was converted from sign notation automatically and has not been checked by a native ISL signer.
+* Recognition works best with good lighting, the upper body in view, and a short pause between signs.
+* **Next:** record more clips from different people and retrain, train on more INCLUDE signs, add Odia speech, test with deaf users and ISL interpreters, and add facial expressions to the avatar.
 
-- The GRU model knows 20 signs; other signs depend on the knowledge base and the LLM, which is
-  less accurate.
-- The knowledge base was converted from sign notation automatically and has not been checked by a
-  native ISL signer.
-- Recognition works best with good lighting, the upper body in view, and a short pause between signs.
-- Next: train on more INCLUDE signs, add Odia speech, test with deaf users and ISL interpreters,
-  and add facial expressions to the avatar.
+---
 
-## Team
-
-Built at HackOdisha by the Sanket team (Khyati, Harsh, Yash).
-
-## Credits and licenses
-
-- **ISL knowledge base** (`client/src/data/isl-kb-notation.json`) is converted from the
-  HamNoSys/SiGML sign files of [text_to_isl](https://github.com/shoebham/text_to_isl), licensed
-  **GPL-2.0**. Shipping this file means the project must stay GPL-compatible. Rebuild it with
-  `npm run build:kb -- <path to text_to_isl/static/SignFiles>`.
-- **Hand and body tracking:** [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)
-  (`@mediapipe/tasks-vision`, Apache 2.0) with Google's Hand Landmarker and Pose Landmarker (lite) models.
-- **3D avatar** (`client/public/models/ybot.glb`) and sign animations (`client/src/avatar/signs.js`)
-  are from [Sign-Kit: An Avatar-based ISL Toolkit](https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit).
-  That repository does not state a license; get the authors' permission before any public or
-  commercial use. The character is a Mixamo (Adobe) model.
-- **Sign model training data:** the [INCLUDE](https://zenodo.org/records/4010759) Indian Sign
-  Language dataset (Sridhar et al., ACM Multimedia 2020).
-- **Speech:** [Gnani.ai](https://gnani.ai) Vachana APIs. **LLM:** [Featherless AI](https://featherless.ai).
+## 📜 Credits & Licenses
+* **ISL knowledge base** (`client/src/data/isl-kb-notation.json`) is converted from the HamNoSys/SiGML sign files of [text_to_isl](https://github.com/shoebham/text_to_isl), licensed **GPL-2.0**. Shipping this file means the project must stay GPL-compatible. Rebuild it with `npm run build:kb -- <path to text_to_isl/static/SignFiles>`.
+* **Hand and body tracking:** [MediaPipe Tasks Vision](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (`@mediapipe/tasks-vision`, Apache 2.0) with Google's Hand Landmarker and Pose Landmarker (lite) models.
+* **3D avatar** (`client/public/models/ybot.glb`) and sign animations (`client/src/avatar/signs.js`) are from [Sign-Kit: An Avatar-based ISL Toolkit](https://github.com/spectre900/Sign-Kit-An-Avatar-based-ISL-Toolkit). That repository does not state a license; get the authors' permission before any public or commercial use. The character is a Mixamo (Adobe) model.
+* **Sign model training data:** the [INCLUDE](https://zenodo.org/records/4010759) Indian Sign Language dataset (Sridhar et al., ACM Multimedia 2020).
+* **Speech:** [Gnani.ai](https://gnani.ai) Vachana APIs. **LLM:** [Featherless AI](https://featherless.ai).
