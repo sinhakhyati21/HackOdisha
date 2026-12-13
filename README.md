@@ -29,21 +29,25 @@ Sanket puts both people in one conversation on one screen:
 
 ## Features
 
-- **Live Conversation** (`#/talk`): split screen with the deaf user's camera panel and the hearing
-  user's avatar panel, a shared chat thread, editable sentence and **Confirm & Speak**.
+- **Live conversation** (`#/talk`): the deaf user signs to the camera and recognised words build a
+  sentence that can be edited and spoken aloud (or spoken automatically). The hearing person replies
+  by speaking or typing, and **Watch in ISL** on any reply opens it on the avatar. Both sides share
+  one chat thread.
 - **Sign recognition in the browser**: MediaPipe hand and body tracking, automatic cutting of the
   video into single signs, and a GRU neural network trained by the team on 20 signs from the
   INCLUDE dataset, run in plain JavaScript.
 - **Knowledge-base fallback**: when the model isn't sure, the sign is described in words and
   matched against ~770 ISL signs plus AI-described common words (retrieval + LLM).
-- **Text to Sign** (`#/sign`): type any sentence and watch the avatar sign it.
-- **Phrases** (`#/phrases`): one-tap common phrases for everyday situations.
-- **Emergency button**: shows urgent phrases at once, in large text.
+- **Text to sign** (`#/sign`): say or type any sentence and watch the avatar sign it, with an
+  optional **AI analyze** mode that builds signs for words the avatar has no animation for.
+- **Phrases** (`#/phrases`): ready-made sentences for the hospital, bank, railway station and
+  police station, each spoken aloud with one tap.
+- **Emergency button** (in the header): urgent phrases such as "I need medical help" and
+  "Please call the police", one tap away.
 - **Indian voices**: Gnani speech-to-text (English and Hindi, detected automatically) and
   text-to-speech, with the browser's own speech as a fallback.
 - **Recording mode** (`#/talk?record=1`): the team can record their own examples of a sign to
   improve accuracy.
-- **Guided tour** and a **How It Works** page for first-time users.
 - **Accessible design**: large text, high contrast, 48px+ tap targets, visible focus, captions
   always visible, reduced motion respected.
 
@@ -94,7 +98,7 @@ Design choices:
 | Backend | Node.js 22, Express 5 (ES modules) |
 | LLM | Featherless AI (OpenAI-compatible API, default `Qwen/Qwen2.5-7B-Instruct`) |
 | Speech | Gnani Vachana (Prisma STT, Timbre TTS), Web Speech API fallback |
-| Hosting | Render or Railway (one service serves the API and the built app over HTTPS) |
+| Hosting | Render (one web service serves the API and the built app over HTTPS) |
 
 ## Getting started
 
@@ -134,23 +138,26 @@ npm start                         # production: Express serves the API and clien
 npm test --prefix client          # logic tests (segmenter, features, matcher, GRU)
 npm run models --prefix client    # save MediaPipe models locally (for offline venues)
 npm run build:ai-kb               # let the LLM describe common words for the knowledge base
-node client/scripts/eval-gru.mjs  # GRU accuracy and confidence-threshold table
+node client/scripts/eval-gru.mjs X_test.npy y_test.npy  # GRU accuracy on the notebook's test set
 ```
 
-### Deploying
+### Deploying (Render)
 
-- **Render:** New → Blueprint → pick this repo (`render.yaml`), then add the keys in the
-  service's Environment tab.
-- **Railway:** deploy the repo; `railway.json` sets the build and start commands.
+The app is deployed on [Render](https://render.com) as a single web service, set up by `render.yaml`:
 
-Both run `npm run install:all && npm run build`, then `npm start`. HTTPS is required for the camera.
+1. Render → **New → Blueprint** → pick this repo.
+2. In the service's **Environment** tab, add `FEATHERLESS_API_KEY` and `GNANI_API_KEY`.
+
+Render runs `npm run install:all && npm run build`, then `npm start`, and checks
+`/api/llm/status` for health. Render provides HTTPS, which the camera and microphone need.
 
 ## Using the app
 
-1. Open **Live Conversation** and allow the camera.
-2. **Deaf user:** sign one word, lower your hands, then sign the next. Recognised words appear as
-   chips; edit the sentence if needed and press **Confirm & Speak**.
-3. **Hearing user:** press the mic and speak, or type a reply. The avatar signs it, with captions.
+1. Open **Live conversation** and allow the camera.
+2. **Deaf user:** sign one word, lower your hands, then sign the next. Recognised words build a
+   sentence; edit it if needed and press **Speak aloud**.
+3. **Hearing user:** press **Speak** and talk, or type a reply. Press **Watch in ISL** on the reply
+   to see the avatar sign it.
 4. Use **Phrases** for quick common sentences and **Emergency** for urgent ones.
 
 Signs the GRU model knows: HAPPY, I/ME, YOU, WE, HELLO, HOW ARE YOU, ALRIGHT, GOOD MORNING,
@@ -161,9 +168,10 @@ HEALTHY. Other signs go through the knowledge base and the LLM.
 
 ```
 client/                      React + Vite app
-  src/App.jsx                shell: navbar, tabs, chat state, emergency, tour
+  src/App.jsx                shell: entrance animation, header, tabs, Emergency button
+  src/pages/                 Home, Talk (live conversation), Sign (text to sign), Phrases
   src/api.js                 all backend calls (with simple-rule fallbacks)
-  src/components/            DeafPanel, HearingPanel, Avatar, TextToSignView, PhrasesView, …
+  src/components/            Camera, RecordPanel, SignAvatar3D, Logo, EntranceOverlay, …
   src/lib/tracker.js         MediaPipe tracking + point overlay
   src/lib/segmenter.js       sign start/end detection
   src/lib/features.js        points → text description of a sign
@@ -184,7 +192,7 @@ server/                      Express API
   src/featherless/           LLM client and prompts
   src/gnani/                 Gnani speech client
   scripts/                   knowledge-base builders
-render.yaml, railway.json    deployment
+render.yaml                  Render deployment
 ```
 
 ## API
