@@ -43,31 +43,36 @@ What makes Sanket different:
 Sanket is a React client and an Express server deployed as **one web service**: Express serves the built app and the API from the same HTTPS address, which the camera and microphone need.
 
 ```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
 flowchart TB
-    subgraph Browser["🖥️ Browser · React + Vite · video never leaves the device"]
-        direction LR
-        Cam["📷 Webcam"] --> MP["MediaPipe<br/>hands + body"] --> GRU["GRU sign model<br/>20 ISL signs"]
+    subgraph Browser["🖥️ Browser · video never leaves the device"]
+        Cam["📷 Webcam"] --> MP["MediaPipe<br/>hands + body"]
+        MP --> GRU["GRU sign model<br/>20 ISL signs"]
         MP -. not sure .-> KB["Knowledge base<br/>~770 ISL signs"]
         Mic["🎤 Microphone"]
-        Avatar["🧍 3D avatar<br/>Three.js"]
     end
+    MP ~~~ Mic
 
     subgraph Server["⚙️ Express server · Render"]
-        direction LR
-        LLM["AI routes<br/>/api/llm · /api/sign"] <--> Speech["Speech routes<br/>/api/speech"]
+        LLM["AI routes<br/>/api/llm · /api/sign"]
+        Speech["Speech routes<br/>/api/speech"]
     end
 
-    subgraph APIs["☁️ External APIs"]
-        direction LR
-        Feather["Featherless AI<br/>Qwen2.5-7B"]
-        Gnani["Gnani Vachana<br/>speech ↔ text"]
+    subgraph Out["Services and output"]
+        Feather["☁️ Featherless AI<br/>Qwen2.5-7B"]
+        Avatar["🧍 3D avatar<br/>Three.js, in the browser"]
+        Gnani["☁️ Gnani Vachana<br/>speech ↔ text"]
     end
 
     GRU -- sign words --> LLM
     KB -- description --> LLM
-    LLM -- ISL glosses --> Avatar
     Mic -- audio --> Speech
     LLM <--> Feather
+    LLM -- ISL glosses --> Avatar
     Speech <--> Gnani
 ```
 
