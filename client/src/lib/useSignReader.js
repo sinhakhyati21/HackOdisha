@@ -1,12 +1,13 @@
 // React hook that runs the whole sign → word pipeline on the camera video (PLAN.md §2):
-// MediaPipe tracker → segmenter → feature description → LLM (or local) match → onSign().
+// MediaPipe tracker → whole-sign clip → GRU model → onSign(); without the model:
+// segmenter → feature description → LLM (or local) match → onSign().
 import { useEffect, useRef, useState } from 'react';
 import { createSegmenter } from './segmenter.js';
 import { describeSign } from './features.js';
 import { matchLocally, topCandidates } from './matcher.js';
 import { api } from '../api.js';
 import { loadGru } from './gru.js';
-import { classifySign } from './gruFeatures.js';
+import { classifySign, GRU_CLIP } from './gruFeatures.js';
 
 export const CONFIDENCE_MIN = 0.6; // below this the word is shown greyed out (Talk.jsx)
 // If the instant in-browser match is this sure AND clearly ahead of the runner-up, use it and
@@ -18,13 +19,15 @@ const LOCAL_GUESS = 0.6;
 const LLM_PARALLEL = 2; // LLM checks running at once (Featherless rate-limits bursts)
 let nextId = 1;
 
-// GRU sign model (trained on 20 INCLUDE signs, gru_model.ipynb). Its answer is used only when it is
-// sure; otherwise the sign goes to the knowledge-base + LLM path below, with the GRU's guess as a hint.
-const GRU_TRUST = 0.75; // top probability needed to accept the GRU's word
+// GRU sign model (trained on 20 INCLUDE signs, gru_model.ipynb). When it is loaded, every sign is its
+// guess; below GRU_TRUST the word is shown as unsure. The knowledge base + LLM run only without it.
+const GRU_TRUST = 0.75; // top probability needed to use the word in the sentence
 const GRU_MARGIN = 0.25; // and how far ahead of the second guess it must be
-const GRU_MIN_HANDS = 0.4; // share of frames with a hand; fewer = not a real sign for the model
-const GRU_LEAD_MS = 600; // frames kept from before the sign starts (training clips include the lead-in)
-const HISTORY_MS = 6000;
+const GRU_MIN_HANDS = 0.25; // share of clip frames with a hand; fewer = not a real sign for the model
+const GRU_LEAD_MS = 600; // frames kept from before the clip starts (the rest position)
+const GRU_TAIL_MS = 300; // and after it ends (hands lowering)
+const GRU_MIN_MS = 700; // shorter clips are just hands dropping after a held sign: ignored
+const HISTORY_MS = 7000;
 
 /**
  * @param {object} opts
@@ -76,8 +79,10 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
       });
     let draw = null; // tracker.drawFrame once loaded
     const segmenter = createSegmenter();
+    const clipper = createSegmenter(GRU_CLIP); // whole-sign clips for the GRU
     const history = []; // recent tracker frames, for the GRU window
-    let signStart = 0;
+    let clipStart = 0;
+    let pendingClip = null; // ended clip, waiting for its tail frames
     let gru = null; // the model, once loaded and labelled
     if (latest.current.mode !== 'record') {
       loadGru()
@@ -90,26 +95,42 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
         .catch((e) => console.warn('GRU model unavailable:', e.message));
     }
 
-    // The GRU's verdict for the frames of one sign (plus the lead-in), or null.
-    const askGru = (endFrame) => {
-      if (!gru) return null;
-      const frames = history.filter((f) => f.t >= signStart - GRU_LEAD_MS && f.t <= endFrame.t);
-      return classifySign(gru, frames, { trust: GRU_TRUST, margin: GRU_MARGIN, minHands: GRU_MIN_HANDS });
+    // One whole sign for the GRU: classify it and show the word.
+    const handleClip = ({ start, end, frames: clipFrames }) => {
+      if (end - start < GRU_MIN_MS) {
+        if (import.meta.env.DEV) console.info(`[GRU] ${((end - start) / 1000).toFixed(1)}s: too short, ignored`);
+        return;
+      }
+      const frames = history.filter((f) => f.t >= start - GRU_LEAD_MS && f.t <= end + GRU_TAIL_MS);
+      const verdict = classifySign(gru, frames, { trust: GRU_TRUST, margin: GRU_MARGIN, minHands: GRU_MIN_HANDS });
+      if (import.meta.env.DEV) {
+        // For checking each sign on the demo laptop: open DevTools → Console.
+        const secs = ((end - start) / 1000).toFixed(1);
+        console.info(
+          verdict
+            ? `[GRU] ${secs}s, ${frames.length} frames, ${verdict.sure ? 'USED' : 'unsure'}: ` +
+                verdict.top.map((t) => `${t.gloss} ${Math.round(t.confidence * 100)}%`).join(', ')
+            : `[GRU] ${secs}s, ${frames.length} frames: skipped (hands mostly out of view)`
+        );
+      }
+      if (!verdict) return;
+      const text = describeSign(clipFrames)?.text || '';
+      if (text) setDescription(text);
+      const [best, ...rest] = verdict.top;
+      const conf = Math.round(best.confidence * 100) / 100;
+      latest.current.onSign?.({
+        id: nextId++,
+        description: text,
+        word: best.gloss,
+        confidence: verdict.sure ? conf : Math.min(CONFIDENCE_MIN - 0.01, conf),
+        alternatives: rest.filter((r) => r.confidence >= 0.1).map((r) => r.gloss),
+        source: 'gru',
+      });
     };
 
     const handleSegment = (frames) => {
       const sign = describeSign(frames);
       if (!sign) return;
-      const gruVerdict = latest.current.mode === 'record' ? null : askGru(frames[frames.length - 1]);
-      if (gru && import.meta.env.DEV) {
-        // For checking each sign on the demo laptop: open DevTools → Console.
-        console.info(
-          gruVerdict
-            ? `[GRU] ${gruVerdict.sure ? 'USED' : 'unsure'}: ` +
-                gruVerdict.top.map((t) => `${t.gloss} ${Math.round(t.confidence * 100)}%`).join(', ')
-            : '[GRU] skipped (sign too short or hands mostly out of view)'
-        );
-      }
       setDescription(sign.text);
       const { mode: m, onSample: sample } = latest.current;
       if (m === 'record') {
@@ -121,23 +142,7 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
       const local = matchLocally(sign.text, dict);
       const base = { description: sign.text, alternatives: local.alternatives || [] };
 
-      // Model only: when the GRU is loaded, every sign is its guess. A guess below GRU_TRUST shows
-      // as unsure (with its next guesses under "Did you mean"); the knowledge base + AI are not used.
-      if (gru) {
-        if (!gruVerdict) return; // too short or hands out of view: not a sign for the model
-        const [best, ...rest] = gruVerdict.top;
-        emit?.({
-          id: nextId++,
-          ...base,
-          word: best.gloss,
-          confidence: gruVerdict.sure ? Math.round(best.confidence * 100) / 100 : Math.min(0.59, Math.round(best.confidence * 100) / 100),
-          alternatives: rest.filter((r) => r.confidence >= 0.1).map((r) => r.gloss),
-          source: 'gru',
-        });
-        return;
-      }
-      // Below: only when the model could not be loaded.
-
+      // (Used when the GRU model is not loaded, and in record mode.)
       // Sure enough: final answer, no network.
       if (local.gloss !== 'UNKNOWN' && local.confidence >= LOCAL_TRUST && local.margin >= LOCAL_MARGIN) {
         emit?.({ id: nextId++, ...base, word: local.gloss, confidence: local.confidence, source: 'local' });
@@ -209,12 +214,24 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
               if (canvasRef?.current) draw(canvasRef.current, frame);
               history.push(frame);
               while (history.length && history[0].t < frame.t - HISTORY_MS) history.shift();
+              const clip = clipper.push(frame);
               const event = segmenter.push(frame);
-              if (event?.type === 'start') {
-                signStart = event.frames?.[0]?.t ?? frame.t;
+              if (gru && latest.current.mode !== 'record') {
+                // Model path: whole clips, classified once their tail frames are in.
+                if (pendingClip && (clip?.type === 'end' || frame.t >= pendingClip.end + GRU_TAIL_MS)) {
+                  handleClip(pendingClip);
+                  pendingClip = null;
+                }
+                if (clip?.type === 'start') {
+                  clipStart = frame.t;
+                  setStatus('Signing…');
+                } else if (clip?.type === 'end') {
+                  pendingClip = { start: clipStart, end: frame.t, frames: clip.frames };
+                  setStatus('Watching for signs');
+                } else if (clip) setStatus('Watching for signs');
+              } else if (event?.type === 'start') {
                 setStatus('Signing…');
-              } else if (event?.type === 'end' && event.continues) signStart = frame.t; // flowed into the next sign
-              else if (event) {
+              } else if (event) {
                 // `continues`: the signer flowed straight into the next sign
                 if (!event.continues) setStatus('Watching for signs');
                 if (event.type === 'end') handleSegment(event.frames);
@@ -235,6 +252,7 @@ export function useSignReader({ videoRef, canvasRef, enabled, mode = 'recognize'
       stopped = true;
       cancelAnimationFrame(raf);
       segmenter.reset();
+      clipper.reset();
       if (canvasRef?.current && draw) draw(canvasRef.current, null);
     };
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -42,7 +42,7 @@ public/models/ybot.glb   3D character (from Sign-Kit, Mixamo rig)
   src/lib/dictionary.js  signs.json + recordings saved in localStorage
   src/lib/useSignReader.js  hook: camera → tracker → segmenter → GRU (if sure) or description → /api/sign/recognize → onSign
   src/lib/gru.js         GRU sign model in plain JS (Keras 3 GRU maths, verified against Keras); weights in public/models/gru/model.json
-  src/lib/gruFeatures.js 40×258 model input exactly as the notebook (cell 15), 16:9 correction, classifySign() with confidence gating
+  src/lib/gruFeatures.js 40×258 model input exactly as the notebook (cell 15), 16:9 correction, classifySign() with confidence gating, GRU_CLIP (whole-sign clips: hands up → hands down, like the training videos)
   public/models/gru/     model.json (exported by client/scripts/export-gru-weights.py) + labels.json (the notebook's id_to_label: 20 INCLUDE sign names; labelToGloss maps I→ME, big large→BIG, small little→SMALL)
   client/scripts/eval-gru.mjs  accuracy + threshold table on the notebook's X_test/y_test
   src/components/RecordPanel.jsx  recording mode (#/talk?record=1, always shown in dev)

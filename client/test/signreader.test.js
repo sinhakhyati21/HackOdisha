@@ -335,3 +335,33 @@ test('classifySign: uses the model only with enough hand frames, and says when i
   assert.equal(classifySign(model, frames(withHands, 50), { trust: 0, margin: 0 }).sure, true);
   assert.equal(classifySign(model, frames(withHands, 50), { trust: 1.01 }).sure, false);
 });
+
+test('GRU clips: a two-part sign with a short pause stays one clip; hands down ends it', async () => {
+  const { GRU_CLIP } = await import('../src/lib/gruFeatures.js');
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 })); // raised, still
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 + i * 10 })); // part 1: flat hand moves down
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 410 })); // 0.4 s pause
+  steps.push(null); // hand lost for one frame
+  const path = [380, 320, 260, 205, 160, 125, 100, 85, 76, 72, 70];
+  for (const y of path) steps.push(hand('right', { x: 300, y }, [])); // part 2: fist up to the head
+  for (let i = 0; i < 10; i++) steps.push(hand('right', { x: 300, y: 70 + (i % 2) * 30 }, []));
+  for (let i = 0; i < 15; i++) steps.push(null); // hands down / out of frame
+
+  const clip = run(createSegmenter(GRU_CLIP), steps);
+  assert.deepEqual(clip.map((e) => e.type), ['start', 'end']);
+  assert.equal(clip[1].reason, 'hands down');
+  // The description path still splits it (pause), as before.
+  assert.ok(run(createSegmenter(), steps).filter((e) => e.type === 'end').length >= 2);
+});
+
+test('GRU clips: holding still for a second ends the clip', async () => {
+  const { GRU_CLIP } = await import('../src/lib/gruFeatures.js');
+  const steps = [];
+  for (let i = 0; i < 6; i++) steps.push(hand('right', { x: 300, y: 300 }, ['index']));
+  for (let i = 0; i < 12; i++) steps.push(hand('right', { x: 300, y: 300 - i * 12 }, ['index'])); // point up
+  for (let i = 0; i < 40; i++) steps.push(hand('right', { x: 300, y: 168 }, ['index'])); // hold 1.3 s
+  const clip = run(createSegmenter(GRU_CLIP), steps);
+  assert.deepEqual(clip.map((e) => e.type), ['start', 'end']);
+  assert.equal(clip[1].reason, 'pause');
+});

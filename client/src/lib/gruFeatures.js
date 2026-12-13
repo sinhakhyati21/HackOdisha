@@ -100,3 +100,9 @@ export function classifySign(model, frames, { trust = 0.75, margin = 0.25, minHa
   const top = model.top(sequenceFromFrames(frames), 3).map((t) => ({ ...t, gloss: labelToGloss(t.label) }));
   return { top, sure: top[0].confidence >= trust && top[0].confidence - top[1].confidence >= margin };
 }
+
+// Segmenter settings for the GRU. Each training example is a whole video: hands at rest → the full
+// sign → hands back down. So the model gets whole clips too, not the short pieces the description
+// path uses: a clip starts when the hands rise and move, and ends only when they go down (or leave
+// the frame) for 0.3 s, or stay still for 1 s. Changes of handshape inside it (GOOD → MORNING) don't split it.
+export const GRU_CLIP = { endStillMs: 1000, downMs: 300, changeFrames: Infinity, maxMs: 5000 };
