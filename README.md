@@ -43,38 +43,32 @@ What makes Sanket different:
 Sanket is a React client and an Express server deployed as **one web service**: Express serves the built app and the API from the same HTTPS address, which the camera and microphone need.
 
 ```mermaid
-flowchart TD
-    subgraph Browser["Browser (React 19 + Vite)"]
-        Cam["Webcam"]
-        Track["MediaPipe Hand + Pose\n(tracker.js)"]
-        Clip["Sign segmenter /\nwhole-sign clips"]
-        GRU["GRU model in plain JS\n(gru.js, 20 INCLUDE signs)"]
-        KB["Knowledge-base matcher\n(~770 ISL signs)"]
-        Chat["Conversation thread"]
-        Avatar["Three.js avatar\n(Sign-Kit ybot)"]
-        Mic["Microphone"]
+flowchart TB
+    subgraph Browser["🖥️ Browser · React + Vite · video never leaves the device"]
+        direction LR
+        Cam["📷 Webcam"] --> MP["MediaPipe<br/>hands + body"] --> GRU["GRU sign model<br/>20 ISL signs"]
+        MP -. not sure .-> KB["Knowledge base<br/>~770 ISL signs"]
+        Mic["🎤 Microphone"]
+        Avatar["🧍 3D avatar<br/>Three.js"]
     end
 
-    subgraph Server["Express 5 server (Render)"]
-        LLM["/api/llm\ntext-to-gloss · gloss-to-text · analyze"]
-        Sign["/api/sign\nrecognize · describe · warmup"]
-        Speech["/api/speech\nstt · tts"]
+    subgraph Server["⚙️ Express server · Render"]
+        direction LR
+        LLM["AI routes<br/>/api/llm · /api/sign"] <--> Speech["Speech routes<br/>/api/speech"]
     end
 
-    subgraph External["External services"]
-        Feather["Featherless AI\n(Qwen2.5-7B-Instruct)"]
-        Gnani["Gnani Vachana\n(Prisma STT, Timbre TTS)"]
+    subgraph APIs["☁️ External APIs"]
+        direction LR
+        Feather["Featherless AI<br/>Qwen2.5-7B"]
+        Gnani["Gnani Vachana<br/>speech ↔ text"]
     end
 
-    Cam --> Track --> Clip
-    Clip -->|confident| GRU --> Chat
-    Clip -->|not sure| KB --> Sign
-    Sign --> Feather
-    Chat -->|sign words| LLM --> Feather
-    LLM -->|sentence| Speech --> Gnani
-    Mic -->|16 kHz WAV| Speech
-    Speech -->|text| LLM
-    LLM -->|ISL glosses| Avatar
+    GRU -- sign words --> LLM
+    KB -- description --> LLM
+    LLM -- ISL glosses --> Avatar
+    Mic -- audio --> Speech
+    LLM <--> Feather
+    Speech <--> Gnani
 ```
 
 ---
