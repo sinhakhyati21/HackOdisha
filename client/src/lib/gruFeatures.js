@@ -1,0 +1,102 @@
+// Turns MediaPipe frames into the GRU model's input, exactly as the training notebook did
+// (gru_model.ipynb, cell 15 `extract_video_features` + cell 38 clip):
+//   per frame 258 numbers = pose 33 × [x, y, z, visibility] (centred on the shoulders, ÷ shoulder width, xyz clipped ±5)
+//                         + left hand 21 × [x, y, z] + right hand 21 × [x, y, z] (minus wrist, ÷ |wrist→middle knuckle|)
+//   missing pose or hand = zeros; "Left"/"Right" = MediaPipe's own handedness label; 40 frames sampled evenly.
+export const FRAMES = 40;
+export const SIZE = 258;
+
+// The training videos were 16:9 (1920×1080, resized to 640×360). MediaPipe's x is a fraction of the
+// width, so on a 4:3 webcam the same body looks wider. Rescale x (and z, which uses x's scale) to 16:9.
+const TRAIN_ASPECT = 16 / 9;
+
+function to16by9(p, aspect) {
+  const k = aspect / TRAIN_ASPECT;
+  return { x: 0.5 + (p.x - 0.5) * k, y: p.y, z: p.z * k, visibility: p.visibility };
+}
+
+/** One frame's 258 numbers. `raw` = tracker frame.raw; `aspect` = video width / height. */
+export function frameVector(raw, aspect = TRAIN_ASPECT) {
+  const out = new Float32Array(SIZE);
+  if (!raw) return out;
+
+  // Pose: offset 0, 33 × 4
+  if (raw.pose?.length === 33) {
+    const pose = raw.pose.map((p) => to16by9(p, aspect));
+    const ls = pose[11];
+    const rs = pose[12];
+    let sw = Math.hypot(ls.x - rs.x, ls.y - rs.y);
+    if (sw < 0.05) sw = 0.05;
+    const cx = (ls.x + rs.x) / 2;
+    const cy = (ls.y + rs.y) / 2;
+    const cz = (ls.z + rs.z) / 2;
+    pose.forEach((p, i) => {
+      out[i * 4] = clip5((p.x - cx) / sw);
+      out[i * 4 + 1] = clip5((p.y - cy) / sw);
+      out[i * 4 + 2] = clip5((p.z - cz) / sw);
+      out[i * 4 + 3] = clip5(p.visibility ?? 0);
+    });
+  }
+
+  // Hands: left at 132, right at 195 (21 × 3 each). If MediaPipe gives two of the same label,
+  // the later one wins, as in the notebook's loop.
+  for (const hand of raw.hands || []) {
+    const offset = hand.label === 'Left' ? 132 : hand.label === 'Right' ? 195 : -1;
+    if (offset < 0 || hand.points?.length !== 21) continue;
+    const pts = hand.points.map((p) => to16by9(p, aspect));
+    const w = pts[0];
+    const m = pts[9];
+    const scale = Math.max(Math.hypot(m.x - w.x, m.y - w.y, m.z - w.z), 1e-6);
+    pts.forEach((p, i) => {
+      out[offset + i * 3] = clip5((p.x - w.x) / scale);
+      out[offset + i * 3 + 1] = clip5((p.y - w.y) / scale);
+      out[offset + i * 3 + 2] = clip5((p.z - w.z) / scale);
+    });
+  }
+  return out;
+}
+
+const clip5 = (v) => (v > 5 ? 5 : v < -5 ? -5 : v);
+
+/** Pick FRAMES frames evenly from first to last, like np.linspace(0, n - 1, 40, dtype=int). */
+export function sampleEvenly(list, n = FRAMES) {
+  if (!list.length) return [];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(list[Math.floor((i * (list.length - 1)) / (n - 1))]);
+  return out;
+}
+
+/** Tracker frames (with .raw, .w, .h) -> the model's 40 × 258 input. */
+export function sequenceFromFrames(frames) {
+  return sampleEvenly(frames).map((f) => frameVector(f.raw, f.w && f.h ? f.w / f.h : TRAIN_ASPECT));
+}
+
+/** Share of frames in which at least one hand was found (too few = don't trust the model). */
+export function handCoverage(frames) {
+  if (!frames.length) return 0;
+  return frames.filter((f) => f.raw?.hands?.length).length / frames.length;
+}
+
+// INCLUDE names whose gloss differs from the app's word for the same sign.
+const GLOSS_FIX = { I: 'ME', BIG_LARGE: 'BIG', SMALL_LITTLE: 'SMALL' };
+
+/** INCLUDE folder name ("45. we", "49. How are you", "40. I") -> our gloss ("WE", "HOW_ARE_YOU", "ME"). */
+export function labelToGloss(label) {
+  const gloss = String(label)
+    .replace(/^\s*\d+\.\s*/, '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  return GLOSS_FIX[gloss] || gloss;
+}
+
+/**
+ * The model's verdict for one sign's frames: top 3 (with glosses) and whether it is sure enough to use.
+ * Returns null when the frames can't be trusted (too short, hands mostly missing).
+ */
+export function classifySign(model, frames, { trust = 0.75, margin = 0.25, minHands = 0.4 } = {}) {
+  if (!model || frames.length < 8 || handCoverage(frames) < minHands) return null;
+  const top = model.top(sequenceFromFrames(frames), 3).map((t) => ({ ...t, gloss: labelToGloss(t.label) }));
+  return { top, sure: top[0].confidence >= trust && top[0].confidence - top[1].confidence >= margin };
+}

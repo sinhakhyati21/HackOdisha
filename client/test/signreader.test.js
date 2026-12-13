@@ -285,3 +285,53 @@ test('languageOf: Devanagari text is spoken in Hindi, everything else in Indian 
   assert.equal(languageOf('Mujhe bukhar hai'), 'en-IN');
   assert.equal(languageOf('I have a fever.'), 'en-IN');
 });
+
+// ---- GRU sign model (trained in gru_model.ipynb) ----
+
+test('GRU in JavaScript gives the same probabilities as Keras', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createGru } = await import('../src/lib/gru.js');
+  const model = createGru(JSON.parse(readFileSync(new URL('../public/models/gru/model.json', import.meta.url), 'utf8')));
+  const { input, expected } = JSON.parse(readFileSync(new URL('./fixtures/gru-keras.json', import.meta.url), 'utf8'));
+  const got = model.predict(input);
+  assert.equal(got.length, 20);
+  got.forEach((p, i) => assert.ok(Math.abs(p - expected[i]) < 1e-5, `class ${i}: ${p} vs ${expected[i]}`));
+});
+
+test('GRU features match the notebook\'s Python code (pose/hand normalisation, zeros, clipping)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { frameVector, sampleEvenly, labelToGloss } = await import('../src/lib/gruFeatures.js');
+  const cases = JSON.parse(readFileSync(new URL('./fixtures/gru-features.json', import.meta.url), 'utf8'));
+  for (const [n, c] of cases.entries()) {
+    const got = frameVector(c.raw, 16 / 9);
+    c.expected.forEach((v, i) => assert.ok(Math.abs(got[i] - v) < 1e-4, `case ${n}, value ${i}: ${got[i]} vs ${v}`));
+  }
+  // np.linspace(0, 82, 40, dtype=int)
+  const idx = sampleEvenly([...Array(83).keys()]);
+  assert.deepEqual([idx[0], idx[1], idx[20], idx[39]], [0, 2, 42, 82]);
+  assert.equal(labelToGloss('45. we'), 'WE');
+  assert.equal(labelToGloss('83. big large'), 'BIG');
+  assert.equal(labelToGloss('40. I'), 'ME');
+  assert.equal(labelToGloss('49. How are you'), 'HOW_ARE_YOU');
+  assert.equal(labelToGloss('51. Good Morning'), 'GOOD_MORNING');
+  assert.equal(labelToGloss('46. you (plural)'), 'YOU_PLURAL');
+});
+
+test('classifySign: uses the model only with enough hand frames, and says when it is sure', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createGru } = await import('../src/lib/gru.js');
+  const { classifySign } = await import('../src/lib/gruFeatures.js');
+  const json = JSON.parse(readFileSync(new URL('../public/models/gru/model.json', import.meta.url), 'utf8'));
+  const names = Object.fromEntries([...Array(20).keys()].map((i) => [String(i), `${40 + i}. sign ${i}`]));
+  const model = createGru({ ...json, labels: names });
+  const [withHands, noHands] = JSON.parse(readFileSync(new URL('./fixtures/gru-features.json', import.meta.url), 'utf8')).map((c) => c.raw).filter((r, i) => i === 0 || i === 5);
+  const frames = (raw, n) => Array.from({ length: n }, (_, i) => ({ t: i * 33, w: 640, h: 360, raw }));
+  assert.equal(classifySign(model, frames(noHands, 40)), null); // no hands at all
+  assert.equal(classifySign(model, frames(withHands, 5)), null); // too short
+  const v = classifySign(model, frames(withHands, 50));
+  assert.equal(v.top.length, 3);
+  assert.match(v.top[0].gloss, /^SIGN_\d+$/);
+  assert.ok(v.top[0].confidence >= v.top[1].confidence);
+  assert.equal(classifySign(model, frames(withHands, 50), { trust: 0, margin: 0 }).sure, true);
+  assert.equal(classifySign(model, frames(withHands, 50), { trust: 1.01 }).sure, false);
+});
