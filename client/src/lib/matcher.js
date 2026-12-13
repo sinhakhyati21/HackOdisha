@@ -89,8 +89,9 @@ function handScore(a, b) {
     W.place * placeScore(a, b) +
     W.move * moveScore(a.move, b.move) +
     W.palm * (a.palm === b.palm ? 1 : 0) +
-    W.repeat * (a.repeat === b.repeat ? 1 : 0);
-  return s / total;
+    W.repeat * (a.repeat === b.repeat ? 1 : 0) +
+    (a.change || b.change ? 1.5 * (a.change === b.change ? 1 : 0) : 0);
+  return s / (total + (a.change || b.change ? 1.5 : 0));
 }
 
 const parsedCache = new Map(); // the knowledge base has ~1,000 descriptions: parse each once
@@ -114,7 +115,7 @@ export function similarity(a, b) {
   let score = handScore(domA, domB);
   const twoA = Boolean(A.right && A.left);
   const twoB = Boolean(B.right && B.left);
-  if (twoA !== twoB) return score * 0.6; // one hand vs two hands: very different signs
+  if (twoA !== twoB) return score * 0.45; // one hand vs two hands: very different signs
   if (twoA) {
     const rel = (A.symmetric === B.symmetric ? 0.5 : 0) + (A.touching === B.touching ? 0.5 : 0);
     score = 0.65 * score + 0.25 * handScore(A.left, B.left) + 0.1 * rel;
@@ -122,13 +123,25 @@ export function similarity(a, b) {
   return score;
 }
 
+// Core everyday conversational & medical words get a small tie-breaker prior over obscure
+// 771-word HamNoSys entries (e.g. FIVE_HUNDRED) when geometric similarity is close.
+const CORE_GLOSSES = new Set([
+  'HELLO', 'BYE', 'THANK_YOU', 'PLEASE', 'SORRY', 'YES', 'NO', 'OK', 'GOOD', 'BAD',
+  'WELCOME', 'NAMASTE', 'ME', 'YOU', 'WE', 'THEY', 'NAME', 'WHAT', 'WHERE', 'WHEN',
+  'WHY', 'HOW', 'HELP', 'STOP', 'WAIT', 'COME', 'GO', 'GIVE', 'TAKE', 'WANT', 'NEED',
+  'DOCTOR', 'NURSE', 'HOSPITAL', 'MEDICINE', 'PAIN', 'FEVER', 'COLD', 'COUGH',
+  'HEADACHE', 'SICK', 'EMERGENCY', 'WATER', 'FOOD', 'EAT', 'DRINK', 'HOME', 'TWO',
+  'ONE', 'THREE', 'FOUR', 'FIVE', 'TEN', 'TODAY', 'TOMORROW', 'YESTERDAY', 'MORNING',
+]);
+
 /** All glosses ranked by their best example's similarity to the description. */
 export function rankGlosses(description, dictionary) {
   return Object.entries(dictionary || {})
-    .map(([gloss, examples]) => ({
-      gloss,
-      score: Math.max(0, ...(examples || []).map((ex) => similarity(description, ex))),
-    }))
+    .map(([gloss, examples]) => {
+      const raw = Math.max(0, ...(examples || []).map((ex) => similarity(description, ex)));
+      const boost = raw >= 0.45 && CORE_GLOSSES.has(gloss) ? 0.06 : 0;
+      return { gloss, score: raw + boost };
+    })
     .sort((a, b) => b.score - a.score);
 }
 
@@ -138,7 +151,7 @@ export function topCandidates(description, dictionary, k = 10) {
 }
 
 /** Nearest match. `margin` = how far ahead of the runner-up it is (small = ambiguous). */
-export function matchLocally(description, dictionary, minScore = 0.55) {
+export function matchLocally(description, dictionary, minScore = 0.58) {
   const scores = rankGlosses(description, dictionary);
   const best = scores[0];
   const margin = best ? best.score - (scores[1]?.score ?? 0) : 0;
@@ -147,7 +160,7 @@ export function matchLocally(description, dictionary, minScore = 0.55) {
   }
   return {
     gloss: best.gloss,
-    confidence: Math.round(best.score * 100) / 100,
+    confidence: Math.min(1, Math.round(best.score * 100) / 100),
     margin: Math.round(margin * 100) / 100,
     alternatives: scores.slice(1, 3).filter((s) => s.score >= minScore - 0.1).map((s) => s.gloss),
   };

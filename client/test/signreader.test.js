@@ -365,3 +365,32 @@ test('GRU clips: holding still for a second ends the clip', async () => {
   assert.deepEqual(clip.map((e) => e.type), ['start', 'end']);
   assert.equal(clip[1].reason, 'pause');
 });
+
+test('GRU webcam normalization: close-up pose with hips out of frame does not collapse to small/big', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createGru } = await import('../src/lib/gru.js');
+  const { sequenceFromFrames } = await import('../src/lib/gruFeatures.js');
+  const json = JSON.parse(readFileSync(new URL('../public/models/gru/model.json', import.meta.url), 'utf8'));
+  const labels = JSON.parse(readFileSync(new URL('../public/models/gru/labels.json', import.meta.url), 'utf8'));
+  const model = createGru({ ...json, labels });
+
+  const webcamPose = Array.from({ length: 33 }, (_, i) => {
+    if (i === 11) return { x: 0.65, y: 0.52, z: 0, visibility: 0.99 };
+    if (i === 12) return { x: 0.35, y: 0.52, z: 0, visibility: 0.99 };
+    if (i >= 23) return { x: 0.5, y: 1.4, z: 0, visibility: 0.01 }; // out of frame
+    return { x: 0.5, y: 0.35, z: 0, visibility: 0.95 };
+  });
+  const handPts = Array.from({ length: 21 }, (_, j) => ({
+    x: 0.42 + (j % 5) * 0.012,
+    y: 0.25 + Math.floor(j / 5) * 0.025,
+    z: 0,
+  }));
+  const frames = Array.from({ length: 20 }, () => ({
+    w: 640,
+    h: 480,
+    raw: { pose: webcamPose, hands: [{ label: 'Right', points: handPts }] },
+  }));
+  const top = model.top(sequenceFromFrames(frames), 1)[0];
+  assert.notEqual(top.label, '84. small little');
+  assert.notEqual(top.label, '83. big large');
+});

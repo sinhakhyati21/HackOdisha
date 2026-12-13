@@ -66,9 +66,51 @@ export function sampleEvenly(list, n = FRAMES) {
   return out;
 }
 
+/**
+ * When a laptop webcam crops below the chest, pose[23..32] (hips/knees/ankles) are out of frame
+ * (visibility < 0.3). Synthesize neutral standing lower-body landmarks relative to the shoulders
+ * so the INCLUDE-trained GRU does not collapse to default classes like "small" / "big".
+ */
+function normalizeWebcamPose(pose) {
+  if (!pose || pose.length !== 33) return pose;
+  const ls = pose[11];
+  const rs = pose[12];
+  if (!ls || !rs) return pose;
+  const hipsVisible = (pose[23]?.visibility ?? 0) >= 0.3 && (pose[24]?.visibility ?? 0) >= 0.3;
+  if (hipsVisible) return pose;
+
+  const sw = Math.max(Math.hypot(ls.x - rs.x, ls.y - rs.y), 0.05);
+  const sy = (ls.y + rs.y) / 2;
+  const sz = ((ls.z ?? 0) + (rs.z ?? 0)) / 2;
+  const out = pose.slice();
+  for (let i = 23; i < 33; i++) {
+    const isLeft = i % 2 === 1;
+    const row = Math.floor((i - 23) / 2); // 0=hip, 1=knee, 2=ankle, 3=heel, 4=foot
+    out[i] = {
+      x: isLeft ? ls.x - sw * 0.12 : rs.x + sw * 0.12,
+      y: sy + sw * (1.45 + row * 0.7),
+      z: sz,
+      visibility: 0.85,
+    };
+  }
+  return out;
+}
+
 /** Tracker frames (with .raw, .w, .h) -> the model's 40 × 258 input. */
 export function sequenceFromFrames(frames) {
-  return sampleEvenly(frames).map((f) => frameVector(f.raw, f.w && f.h ? f.w / f.h : TRAIN_ASPECT));
+  const sampled = sampleEvenly(frames);
+  // Fill brief pose dropouts from nearest valid pose and normalize out-of-frame lower body
+  let lastPose = sampled.find((f) => f.raw?.pose?.length === 33)?.raw?.pose || null;
+  return sampled.map((f) => {
+    if (f.raw?.pose?.length === 33) {
+      lastPose = f.raw.pose;
+      const raw = { ...f.raw, pose: normalizeWebcamPose(f.raw.pose) };
+      return frameVector(raw, f.w && f.h ? f.w / f.h : TRAIN_ASPECT);
+    }
+    const normPose = normalizeWebcamPose(lastPose);
+    const patched = f.raw ? { ...f.raw, pose: normPose } : normPose ? { pose: normPose, hands: [] } : null;
+    return frameVector(patched, f.w && f.h ? f.w / f.h : TRAIN_ASPECT);
+  });
 }
 
 /** Share of frames in which at least one hand was found (too few = don't trust the model). */

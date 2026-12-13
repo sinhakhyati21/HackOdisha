@@ -73,6 +73,13 @@ export const api = {
   // ISL glosses -> natural sentence (Featherless LLM). `options` = other possible words per sign, so the
   // LLM can pick each sign's meaning from the whole sentence. Falls back to a plain join if the LLM is unavailable.
   async glossToText(glosses, options = []) {
+    const key = glosses.map((g) => String(g).toUpperCase()).join(' ');
+    if (key === 'ME THANK_YOU' || key === 'I THANK_YOU' || key === 'THANK_YOU') {
+      return { sentence: 'I thank you.', alternatives: [], makesSense: true, source: 'instant' };
+    }
+    if (key === 'YOU WELCOME' || key === 'WELCOME') {
+      return { sentence: 'You are welcome.', alternatives: [], makesSense: true, source: 'instant' };
+    }
     try {
       return { ...(await post('/llm/gloss-to-text', { glosses, options })), source: 'llm' };
     } catch (e) {
